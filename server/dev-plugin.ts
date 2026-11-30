@@ -1,8 +1,12 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import type { Connect, Plugin } from 'vite';
 import { loadEnv } from 'vite';
 import { devEnv } from './env.js';
 import { handleRequest, type Env } from './handler.js';
 import { sendResponse, toRequest } from './node-adapter.js';
+import { handleOgImage } from './og/image-route.js';
+import { handleNotePage, OG_IMAGE_PREFIX } from './og/page.js';
 
 /**
  * Serves the `/api/*` routes described in `src/core/remote.ts` from inside the
@@ -11,42 +15,64 @@ import { sendResponse, toRequest } from './node-adapter.js';
  *
  * Middleware registered directly in `configureServer` and
  * `configurePreviewServer` runs before Vite's SPA fallback, which keeps API
- * paths from being answered with `index.html`. Every `/n/*` page also gets the
- * same Referrer-Policy and X-Robots-Tag headers as in production.
+ * paths from being answered with `index.html`. A note's page, `/n/:id`, is
+ * served as in production by `handleNotePage`, from the app's HTML as the
+ * running server would send it (transformed by Vite in development, the built
+ * file in preview), and its preview image from `/api/og/:id`. Every other
+ * `/n/*` page gets the same Referrer-Policy and X-Robots-Tag headers as in
+ * production.
  */
 export function devApi(): Plugin {
   let env: Env | null = null;
 
-  const middleware: Connect.NextHandleFunction = (req, res, next) => {
-    const path = (req.url ?? '/').split('?')[0];
-    if (path.startsWith('/n/')) {
-      res.setHeader('Referrer-Policy', 'no-referrer');
-      res.setHeader('X-Robots-Tag', 'noindex');
-    }
-    if (path !== '/api' && !path.startsWith('/api/')) {
-      next();
-      return;
-    }
-    if (!env) {
-      next(new Error('The dev API was used before the Vite config was resolved.'));
-      return;
-    }
-    const origin = `http://${req.headers.host ?? 'localhost'}`;
-    handleRequest(toRequest(req, origin), env)
-      .then((response) => sendResponse(res, response))
-      .catch(next);
-  };
+  /** One `/n/<id>` segment, as vercel.json's `/n/:id` rewrite matches. */
+  const notePath = /^\/n\/[^/]+$/;
+
+  const middleware =
+    (shell: (url: string) => Promise<string>): Connect.NextHandleFunction =>
+    (req, res, next) => {
+      const pathname = (req.url ?? '/').split('?')[0];
+      const method = (req.method ?? 'GET').toUpperCase();
+      if (pathname.startsWith('/n/')) {
+        res.setHeader('Referrer-Policy', 'no-referrer');
+        res.setHeader('X-Robots-Tag', 'noindex');
+      }
+      const isNote = notePath.test(pathname) && (method === 'GET' || method === 'HEAD');
+      if (!isNote && pathname !== '/api' && !pathname.startsWith('/api/')) {
+        next();
+        return;
+      }
+      if (!env) {
+        next(new Error('The dev API was used before the Vite config was resolved.'));
+        return;
+      }
+      const ready = env;
+      const request = toRequest(req, `http://${req.headers.host ?? 'localhost'}`);
+      const response = isNote
+        ? shell(req.url ?? '/').then((html) => handleNotePage(request, ready, html))
+        : pathname.startsWith(OG_IMAGE_PREFIX)
+          ? handleOgImage(request, ready)
+          : handleRequest(request, ready);
+      response.then((result) => sendResponse(res, result)).catch(next);
+    };
+
+  let root = process.cwd();
+  let outDir = 'dist';
 
   return {
     name: 'notes-dev-api',
     configResolved(config) {
       env = devEnv(loadEnv(config.mode, config.envDir || config.root, ''));
+      root = config.root;
+      outDir = path.resolve(config.root, config.build.outDir);
     },
     configureServer(server) {
-      server.middlewares.use(middleware);
+      server.middlewares.use(
+        middleware(async (url) => server.transformIndexHtml(url, await readFile(path.join(root, 'index.html'), 'utf8'))),
+      );
     },
     configurePreviewServer(server) {
-      server.middlewares.use(middleware);
+      server.middlewares.use(middleware(() => readFile(path.join(outDir, 'index.html'), 'utf8')));
     },
   };
 }

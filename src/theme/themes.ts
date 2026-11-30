@@ -1,4 +1,4 @@
-import { DEFAULT_THEME_ID, parseThemeId, type ThemeId } from './ids';
+import { DEFAULT_THEME_ID, parseThemeId, type ThemeId } from './ids.js';
 
 export {
   DEFAULT_THEME_ID,
@@ -8,7 +8,7 @@ export {
   parseThemeId,
   resolveThemeId,
   type ThemeId,
-} from './ids';
+} from './ids.js';
 
 /**
  * Every note theme, as data. A theme is the whole look a friend sees when

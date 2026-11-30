@@ -10,7 +10,7 @@ import { handleSweep } from './sweep.js';
 
 let cached: Env | null = null;
 
-function env(): Env {
+export function env(): Env {
   cached ??= envFromVariables(process.env);
   return cached;
 }

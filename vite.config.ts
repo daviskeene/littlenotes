@@ -2,25 +2,36 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { devApi } from './server/dev-plugin';
-import { copy } from './src/copy';
+import { previewBlock, siteTags } from './server/og/tags';
 import { ICON_WEIGHTS_USED } from './src/ui/iconWeight';
 
-function escapeHtml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/**
+ * The origin the site's link-preview tags point at, since an unfurler needs
+ * absolute URLs and a static page cannot know the host it is served from:
+ * SITE_URL when set; on Vercel, the production domain for a production
+ * build and the deployment's own URL otherwise; and none for a local build,
+ * whose tags then use root-relative URLs. A note's page is served with its
+ * request's own origin instead (see `server/og/page.ts`).
+ */
+function siteOrigin(vars: NodeJS.ProcessEnv): string {
+  if (vars.SITE_URL) return vars.SITE_URL.replace(/\/+$/, '');
+  if (vars.VERCEL_ENV === 'production' && vars.VERCEL_PROJECT_PRODUCTION_URL) {
+    return `https://${vars.VERCEL_PROJECT_PRODUCTION_URL}`;
+  }
+  if (vars.VERCEL_URL) return `https://${vars.VERCEL_URL}`;
+  return '';
 }
 
 /**
- * Writes the page title and description from `src/copy.ts` into index.html,
- * which cannot import it, so the words live in one place. The reader replaces
- * the title at runtime with the letter's own.
+ * Writes the page title, description and the site's link-preview tags from
+ * `src/copy.ts` into index.html, which cannot import it, so the words live in
+ * one place. The reader replaces the title at runtime with the letter's own,
+ * and the server swaps the whole block for a note's own tags on `/n/:id`.
  */
 function pageMeta(): Plugin {
   return {
     name: 'notes-page-meta',
-    transformIndexHtml: () => [
-      { tag: 'title', children: escapeHtml(copy.meta.appTitle), injectTo: 'head' },
-      { tag: 'meta', attrs: { name: 'description', content: escapeHtml(copy.meta.description) }, injectTo: 'head' },
-    ],
+    transformIndexHtml: (html) => html.replace('</head>', () => `  ${previewBlock(siteTags(siteOrigin(process.env)))}\n  </head>`),
   };
 }
 
@@ -110,5 +121,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'server/**/*.test.ts'],
+    // Passcode tests hash with scrypt several times each, which can pass the default five seconds on a busy machine.
+    testTimeout: 20_000,
   },
 });
