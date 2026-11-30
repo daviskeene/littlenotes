@@ -1,0 +1,777 @@
+/* =========================================================================
+   Letter media and signature
+
+   Photos, stickers, players and the sender's name as they sit in a note's
+   body, shared by the editor and the reader so both draw a note the same
+   way. Frames, radii, type and ink come from the theme's `--note-*`
+   properties; the writer's selection handles and tools are chrome (`--ui-*`).
+   ========================================================================= */
+
+/* Photos and players get a little more air than a paragraph break. */
+.ws-body > .letter-node + *,
+.ws-body > * + .letter-node {
+  margin-top: 1.6em;
+}
+
+/* Free photos measure their offset from their anchor in column widths, as `cqw` of the body. */
+.ws-body {
+  container-type: inline-size;
+}
+
+/*
+ * A photo's box. In the text it is a centred block `--w` of the column wide.
+ * The node view sets `--w`, `--x`, `--y`, `--r`, `--z` and `--ratio` from the
+ * document; a gesture in progress writes `--dx`, `--dy`, `--w-live` and
+ * `--r-live` directly so the photo follows the pointer without a render.
+ */
+.letter-image {
+  position: relative;
+  width: calc(var(--w-live, var(--w, 1)) * 100%);
+  max-width: 100%;
+  margin: 0 auto;
+  line-height: 0;
+}
+
+.letter-image__frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  border-radius: var(--note-photo-radius);
+  background: var(--note-chip);
+}
+
+.letter-image__frame:has(.letter-image__img) {
+  min-height: 0;
+  background: transparent;
+}
+
+.letter-image__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: var(--note-photo-radius);
+  outline: 1px solid var(--note-photo-outline);
+  outline-offset: -1px;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Selection and controls, drawn over the photo and only while writing. */
+
+.letter-image__chrome {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.letter-image.is-selected .letter-image__chrome::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--note-photo-radius);
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+}
+
+.letter-image__tools {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-material-thick);
+  -webkit-backdrop-filter: var(--ui-material-filter);
+  backdrop-filter: var(--ui-material-filter);
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-1);
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ui-dur-fast) var(--ui-ease-out);
+}
+
+.letter-image.is-selected .letter-image__tools,
+.letter-image__tools:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.letter-image__tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: calc(var(--ui-radius-md) - 4px);
+  background: transparent;
+  color: var(--ui-label-2);
+  transition: background-color var(--ui-dur-fast) ease, color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .letter-image__tool:hover {
+    background: var(--ui-fill);
+    color: var(--ui-label);
+  }
+
+  .letter-image__tool--remove:hover {
+    background: var(--ui-danger-fill);
+    color: var(--ui-danger);
+  }
+}
+
+.letter-image__tool:active {
+  transform: scale(var(--ui-press-scale));
+}
+
+.letter-image__tool:focus-visible {
+  outline-offset: -1px;
+}
+
+/* The corner a selected photo is resized from, and the knob above a free one that turns it. */
+.letter-image__handle {
+  position: absolute;
+  z-index: 2;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--ui-radius-pill);
+  background: #ffffff;
+  box-shadow: 0 0 0 1.5px var(--ui-accent), 0 1px 3px rgb(0 0 0 / 0.25);
+  touch-action: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ui-dur-fast) var(--ui-ease-out);
+}
+
+.letter-image__handle::after {
+  content: '';
+  position: absolute;
+  inset: -13px;
+}
+
+.letter-image__handle--resize {
+  right: -7px;
+  bottom: -7px;
+  cursor: nwse-resize;
+}
+
+.letter-image__handle--rotate {
+  top: -32px;
+  left: calc(50% - 7px);
+  cursor: grab;
+}
+
+.letter-image.is-selected .letter-image__handle,
+.letter-image__handle:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* While a gesture runs, only the photo and its outline stay, so nothing covers what is being placed. */
+.letter-image:is(.is-moving, .is-resizing, .is-rotating) .letter-image__tools {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.letter-image.is-resizing,
+.letter-image.is-resizing * {
+  cursor: nwse-resize;
+}
+
+.letter-image.is-rotating,
+.letter-image.is-rotating * {
+  cursor: grabbing;
+}
+
+/* Text is never selected under a photo being placed. */
+html.is-placing-photo,
+html.is-placing-photo * {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .letter-image.is-placeable > .letter-image__frame {
+    cursor: grab;
+  }
+
+  .letter-image.is-moving,
+  .letter-image.is-moving * {
+    cursor: grabbing;
+  }
+}
+
+/*
+ * Free photos, above the phone breakpoint. The node's outer element stays in
+ * the document at the photo's anchor but has no height, and the spacing
+ * around it is what the neighbouring blocks would have without it. The photo
+ * and its controls are drawn from there: `--x` of the column across, `--y`
+ * column widths down, over the text and stacked by `--z`. Below the
+ * breakpoint none of this applies, so a free photo sits in the flow.
+ */
+@media (min-width: 641px) {
+  .ws-body > .letter-node[data-placement='free'] + * {
+    margin-top: 1em;
+  }
+
+  .ws-body > .letter-node[data-placement='free'] + :is(h1, h2) {
+    margin-top: 1.5em;
+  }
+
+  .ws-body > .letter-node[data-placement='free'] + h3 {
+    margin-top: 1.6em;
+  }
+
+  .ws-body > :is(h1, h2) + .letter-node[data-placement='free'] + * {
+    margin-top: 0.55em;
+  }
+
+  .ws-body > h3 + .letter-node[data-placement='free'] + * {
+    margin-top: 0.3em;
+  }
+
+  .ws-body > .letter-node[data-placement='flow'] + .letter-node[data-placement='free'] + *,
+  .ws-body > .letter-node[data-placement='free'] + .letter-node[data-placement='flow'] {
+    margin-top: 1.6em;
+  }
+
+  .ws-body > .letter-node[data-placement='free']:first-child + * {
+    margin-top: 0;
+  }
+
+  .ws-body > .letter-node.letter-node[data-placement='free'] {
+    height: 0;
+    margin-top: 0;
+  }
+
+  .letter-image[data-placement='free'] {
+    width: 100%;
+    max-width: none;
+    height: 0;
+    margin: 0;
+  }
+
+  .letter-image[data-placement='free'] > .letter-image__frame,
+  .letter-image[data-placement='free'] > .letter-image__chrome {
+    position: absolute;
+    inset: auto;
+    left: calc(var(--x) * 100%);
+    top: calc(var(--y) * 100cqw);
+    width: calc(var(--w-live, var(--w)) * 100%);
+    aspect-ratio: var(--ratio);
+    rotate: calc(var(--r-live, var(--r)) * 1deg);
+    translate: var(--dx, 0px) var(--dy, 0px);
+    transition: scale var(--ui-spring-duration) var(--ui-spring);
+  }
+
+  /*
+   * A free photo is a print laid on the page: the theme's border, deeper at
+   * the bottom like an instant photo, or none, and a shadow onto the backdrop.
+   */
+  .letter-image[data-placement='free'] > .letter-image__frame {
+    z-index: calc(var(--z) + 1);
+    padding: var(--note-print-pad) var(--note-print-pad) calc(var(--note-print-pad) * 2.8);
+    border-radius: var(--note-print-radius);
+    background: var(--note-print);
+    box-shadow: var(--note-print-shadow);
+  }
+
+  .letter-image[data-placement='free'] .letter-image__img {
+    border-radius: max(1px, calc(var(--note-print-radius) - var(--note-print-pad)));
+  }
+
+  .letter-image[data-placement='free'].is-selected > .letter-image__chrome::before {
+    border-radius: var(--note-print-radius);
+  }
+
+  /* Controls sit above every photo, so a selected photo under another can still be handled. */
+  .letter-image[data-placement='free'] > .letter-image__chrome {
+    z-index: 1001;
+  }
+
+  .letter-image[data-placement='free'].is-placeable.is-selected > .letter-image__frame {
+    touch-action: none;
+  }
+
+  /* A photo being moved is held slightly above the page and settles back when let go. */
+  .letter-image[data-placement='free'] > .letter-image__frame::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: 0 6px 14px -6px rgb(0 0 0 / 0.22), 0 28px 50px -20px rgb(0 0 0 / 0.38);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--ui-dur) var(--ui-ease-out);
+  }
+
+  .letter-image.is-moving > .letter-image__frame::after {
+    opacity: 1;
+  }
+
+  .letter-image.is-moving > .letter-image__frame,
+  .letter-image.is-moving > .letter-image__chrome {
+    scale: 1.015;
+  }
+
+  /* A free photo may hang into a card's margins but never past the paper's edge; bare text has no paper edge to keep. */
+  .theme-scope:not([data-surface='bare']) .sheet:has(.letter-node[data-placement='free']) {
+    overflow-x: clip;
+  }
+}
+
+/*
+ * On a phone a free photo sits in the text at its anchor. It was sized to sit
+ * beside the text on a wide sheet, so it is drawn at least most of the
+ * column's width here to stay readable.
+ */
+@media (max-width: 640px) {
+  .letter-image[data-placement='free'] {
+    width: calc(max(var(--w), 0.72) * 100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .letter-image[data-placement='free'] > .letter-image__frame,
+  .letter-image[data-placement='free'] > .letter-image__chrome,
+  .letter-image[data-placement='free'] > .letter-image__frame::after {
+    transition: none;
+  }
+
+  .letter-image.is-moving > .letter-image__frame,
+  .letter-image.is-moving > .letter-image__chrome {
+    scale: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .letter-image__tool {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* ---------------------------------------------------------------- stickers */
+
+/*
+ * A sticker's node is only its anchor: it takes no height at any width, and
+ * the blocks around it keep the spacing they would have without it. The
+ * sticker and its controls are drawn from there like a free photo: `--x` of
+ * the column across, `--y` column widths down, turned by `--r` and stacked by
+ * `--z` with the free photos.
+ */
+.ws-body > .letter-node[data-kind='sticker'] + * {
+  margin-top: 1em;
+}
+
+.ws-body > .letter-node[data-kind='sticker'] + :is(h1, h2) {
+  margin-top: 1.5em;
+}
+
+.ws-body > .letter-node[data-kind='sticker'] + h3 {
+  margin-top: 1.6em;
+}
+
+.ws-body > :is(h1, h2) + .letter-node[data-kind='sticker'] + * {
+  margin-top: 0.55em;
+}
+
+.ws-body > h3 + .letter-node[data-kind='sticker'] + * {
+  margin-top: 0.3em;
+}
+
+.ws-body > .letter-node[data-placement='flow'] + .letter-node[data-kind='sticker'] + *,
+.ws-body > .letter-node[data-kind='sticker'] + .letter-node[data-placement='flow'] {
+  margin-top: 1.6em;
+}
+
+.ws-body > .letter-node[data-kind='sticker']:first-child + * {
+  margin-top: 0;
+}
+
+.ws-body > .letter-node.letter-node[data-kind='sticker'] {
+  height: 0;
+  margin-top: 0;
+}
+
+.letter-sticker {
+  position: relative;
+  width: 100%;
+  height: 0;
+  line-height: 0;
+}
+
+.letter-sticker.is-empty {
+  display: none;
+}
+
+.letter-sticker > .letter-sticker__frame,
+.letter-sticker > .letter-sticker__chrome {
+  position: absolute;
+  left: calc(var(--x) * 100%);
+  top: calc(var(--y) * 100cqw);
+  width: calc(var(--w-live, var(--w)) * 100%);
+  aspect-ratio: var(--ratio);
+  rotate: calc(var(--r-live, var(--r)) * 1deg);
+  translate: var(--dx, 0px) var(--dy, 0px);
+  transition: scale var(--ui-spring-duration) var(--ui-spring);
+}
+
+.letter-sticker__frame {
+  z-index: calc(var(--z) + 1);
+  display: block;
+}
+
+.letter-sticker__art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Things stuck on the paper cast a small, close shadow, which also edges them against a backdrop of their own colour. */
+.letter-sticker__art[data-kind='object'] {
+  filter: drop-shadow(0 0.5px 0.5px rgb(0 0 0 / 0.2)) drop-shadow(0 4px 6px rgb(0 0 0 / 0.14));
+}
+
+/* Marks are drawn on the paper in the note's own colours. */
+.letter-sticker__art[data-tone='title'] {
+  color: var(--note-title-ink);
+}
+
+.letter-sticker__art[data-tone='accent'] {
+  color: var(--note-accent);
+}
+
+.letter-sticker > .letter-sticker__chrome {
+  z-index: 1001;
+  pointer-events: none;
+}
+
+.letter-sticker.is-selected > .letter-sticker__chrome::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 6px;
+  outline: 1.5px solid var(--ui-accent);
+}
+
+/* A sticker is small, so its tools sit just below it rather than over it. */
+.letter-sticker__chrome > .letter-image__tools {
+  top: calc(100% + 14px);
+  right: auto;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.letter-sticker.is-selected .letter-image__tools,
+.letter-sticker__chrome .letter-image__tools:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.letter-sticker.is-selected .letter-image__handle,
+.letter-sticker .letter-image__handle:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.letter-sticker .letter-image__handle--resize {
+  right: -13px;
+  bottom: -13px;
+}
+
+.letter-sticker .letter-image__handle--rotate {
+  top: -36px;
+}
+
+.letter-sticker:is(.is-moving, .is-resizing, .is-rotating) .letter-image__tools {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.letter-sticker.is-resizing,
+.letter-sticker.is-resizing * {
+  cursor: nwse-resize;
+}
+
+.letter-sticker.is-rotating,
+.letter-sticker.is-rotating * {
+  cursor: grabbing;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .letter-sticker.is-placeable > .letter-sticker__frame {
+    cursor: grab;
+  }
+
+  .letter-sticker.is-moving,
+  .letter-sticker.is-moving * {
+    cursor: grabbing;
+  }
+}
+
+.letter-sticker.is-placeable.is-selected > .letter-sticker__frame {
+  touch-action: none;
+}
+
+/* Lifted slightly while moved, settling back when let go. */
+.letter-sticker.is-moving > .letter-sticker__frame,
+.letter-sticker.is-moving > .letter-sticker__chrome {
+  scale: 1.04;
+}
+
+/*
+ * The phone rule (see `phoneStickerWidth` and `phoneStickerLeft` in
+ * stickerPlacement.ts, which must agree with this): a sticker sits at the
+ * same place relative to the column as on a wide screen, drawn at most a
+ * quarter of the column wide and at least 40px, and pulled in only as far as
+ * needed to hang no more than 6px past either side of the column. While a
+ * gesture runs, `--x-live` holds the left edge where it was drawn.
+ */
+@media (max-width: 640px) {
+  .letter-sticker > .letter-sticker__frame,
+  .letter-sticker > .letter-sticker__chrome {
+    --sticker-w: clamp(40px, calc(var(--w-live, var(--w)) * 100%), 24%);
+    width: var(--sticker-w);
+    left: clamp(-6px, calc(var(--x-live, var(--x)) * 100%), calc(100% + 6px - var(--sticker-w)));
+  }
+
+  /* The tools are wider than a small sticker; they line up with its outer edge rather than spill off the screen. */
+  .letter-sticker[data-tools-side='start'] > .letter-sticker__chrome > .letter-image__tools {
+    left: 0;
+    translate: none;
+  }
+
+  .letter-sticker[data-tools-side='end'] > .letter-sticker__chrome > .letter-image__tools {
+    left: auto;
+    right: 0;
+    translate: none;
+  }
+}
+
+/*
+ * A finger needs a 44px target, however small the knob it lands on. A
+ * sticker can be as small as 40px, so its knobs sit far enough out that their
+ * targets end at its edge: a press on the sticker itself always moves it. Its
+ * tools drop below the corner knob's target for the same reason.
+ */
+@media (pointer: coarse) {
+  .letter-image__handle::after {
+    inset: -15px;
+  }
+
+  .letter-sticker .letter-image__handle--resize {
+    right: -29px;
+    bottom: -29px;
+  }
+
+  .letter-sticker .letter-image__handle--rotate {
+    top: -29px;
+  }
+
+  .letter-sticker__chrome > .letter-image__tools {
+    top: calc(100% + 50px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .letter-sticker > .letter-sticker__frame,
+  .letter-sticker > .letter-sticker__chrome {
+    transition: none;
+  }
+
+  .letter-sticker.is-moving > .letter-sticker__frame,
+  .letter-sticker.is-moving > .letter-sticker__chrome {
+    scale: none;
+  }
+}
+
+/* ------------------------------------------------------------ the empty note */
+
+/*
+ * The note's prompt, shown in its first empty paragraph while the body holds
+ * no words, in the body's face and the theme's soft ink. It is laid over the
+ * paragraph rather than in it, so a prompt of several lines never moves the
+ * caret.
+ */
+.ws-body .ws-prompt {
+  position: relative;
+}
+
+.ws-body .ws-prompt::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  color: var(--note-ink-soft);
+  pointer-events: none;
+  text-wrap: pretty;
+}
+
+/* Selected text stays marked while a tray that acts on it has the keyboard. */
+.ws-held-selection {
+  background: var(--note-selection);
+}
+
+/* Where dropped photos will land, in the note's accent so it shows on every theme. */
+.ws-dropcursor {
+  background: var(--note-accent);
+  border-radius: 1px;
+}
+
+.letter-embed {
+  position: relative;
+}
+
+.letter-embed.is-empty {
+  display: none;
+}
+
+.letter-embed__frame {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: max(10px, var(--note-photo-radius));
+  background: var(--note-chip);
+  color-scheme: normal;
+}
+
+/*
+ * A post is a card no wider than its provider draws it, centred in the
+ * column. X and TikTok draw their own rounded card on a clear ground, so the
+ * frame adds none behind them; the remove button sits at the card's corner.
+ */
+.letter-embed[data-card] {
+  margin-inline: auto;
+}
+
+.letter-embed[data-provider='x'] .letter-embed__frame,
+.letter-embed[data-provider='tiktok'] .letter-embed__frame {
+  background: none;
+}
+
+.letter-embed[data-provider='x'] .letter-embed__frame {
+  border-radius: 12px;
+  transition: height 180ms ease;
+}
+
+.letter-embed[data-provider='instagram'] .letter-embed__frame {
+  background: #ffffff;
+  transition: height 180ms ease;
+}
+
+/* Selection, shown only while writing. */
+
+.letter-embed.is-selected .letter-embed__frame {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+}
+
+.letter-control {
+  position: absolute;
+  z-index: 2;
+  top: -10px;
+  right: -10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-material-thick);
+  -webkit-backdrop-filter: var(--ui-material-filter);
+  backdrop-filter: var(--ui-material-filter);
+  color: var(--ui-label-2);
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-1);
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--ui-dur-fast) var(--ui-ease-out), color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+.letter-control::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.letter-control:hover {
+  color: var(--ui-danger);
+}
+
+.letter-control:active {
+  transform: scale(var(--ui-press-scale));
+}
+
+.letter-embed.is-selected .letter-control,
+.letter-control:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .letter-embed:hover .letter-control {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/*
+ * The body is only as tall as what is in it, so the signature follows the
+ * last line (or the lowest free photo, which the body grows to hold) instead
+ * of waiting at a fixed height below a short note. While writing, a blank
+ * body keeps a few lines of room, and presses on the empty sheet below land
+ * at the end of the text.
+ */
+.letter .ws-body {
+  min-height: 0;
+}
+
+.write-column .ws-body {
+  min-height: 6lh;
+}
+
+/* The sender's name at the foot of the note, signed in the title's face. */
+.letter-from {
+  display: block;
+  width: 100%;
+  margin: 1.6em 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--note-font-display);
+  font-size: max(24px, calc(var(--note-title-size) * 0.46));
+  font-weight: var(--note-title-weight);
+  font-synthesis: none;
+  font-variation-settings: var(--note-title-variation);
+  line-height: 1.2;
+  letter-spacing: calc(var(--note-title-tracking) * 0.5);
+  color: var(--note-title-ink);
+}
+
+.letter-from::placeholder {
+  color: var(--note-ink-soft);
+  opacity: 1;
+}
+
+.letter-from:focus-visible {
+  outline: none;
+}
+
+/* A free drop lands where the photo is let go, so the text's insertion line would mislead. */
+.write-sheet.is-free-drop :is(.prosemirror-dropcursor-block, .prosemirror-dropcursor-inline) {
+  display: none;
+}

@@ -1,0 +1,71 @@
+/* =========================================================================
+   Theme swatch
+
+   A theme in miniature, sized in container units so it reads the same at
+   any width a tray or gallery gives it.
+   ========================================================================= */
+
+.swatch {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: 14px;
+  background-color: var(--note-backdrop);
+  /* The swatch's edge, so a white theme still has one against a white tray. */
+  box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.14);
+}
+
+.swatch[data-chrome='dark'] {
+  box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.12);
+}
+
+.swatch__sheet {
+  position: absolute;
+  inset: 16cqw 12cqw 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4.5cqw;
+  padding: 12cqw 11cqw;
+  border-radius: calc(var(--note-surface-radius) * 0.3) calc(var(--note-surface-radius) * 0.3) 0 0;
+  background: var(--note-surface);
+  box-shadow: 0 6cqw 14cqw -8cqw rgb(0 0 0 / 0.3);
+}
+
+.swatch[data-surface='sheet'] .swatch__sheet {
+  box-shadow: var(--note-surface-shadow);
+}
+
+.swatch[data-surface='bare'] .swatch__sheet {
+  inset: 14cqw 10cqw 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.swatch__sample {
+  margin-bottom: 2cqw;
+  font-family: var(--note-font-display);
+  font-size: 30cqw;
+  font-weight: var(--note-title-weight);
+  font-synthesis: none;
+  font-variation-settings: var(--note-title-variation);
+  letter-spacing: var(--note-title-tracking);
+  line-height: 0.95;
+  color: var(--note-title-ink);
+  white-space: nowrap;
+}
+
+.swatch__line {
+  display: block;
+  height: 2.6cqw;
+  border-radius: 2cqw;
+  background: var(--note-ink);
+  opacity: 0.32;
+}
+
+.swatch__line--short {
+  width: 62%;
+}

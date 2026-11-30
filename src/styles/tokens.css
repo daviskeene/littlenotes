@@ -1,0 +1,370 @@
+/* =========================================================================
+   Chrome tokens and base rules
+
+   The app's own controls are quiet: one typeface (Allo), neutral greys and
+   one translucent material, so all the colour on screen belongs to the note.
+   Every chrome token is named `--ui-*`; the note's own tokens are `--note-*`
+   and come from its theme (see src/theme/vars.ts).
+
+   The chrome has two tones. Light is the default. Inside an element with
+   `data-chrome='dark'` (a ThemeScope sets it for a dark theme) the same
+   tokens resolve to the dark material, so a component written against
+   `--ui-*` reads over any backdrop without knowing which theme it is on.
+   ========================================================================= */
+
+:root,
+[data-chrome='light'] {
+  /* Labels: solid colours, not translucent greys, so they hold contrast on material over any backdrop. */
+  --ui-label: #1d1d1f;
+  --ui-label-2: #54545b;
+  --ui-label-3: #7c7c84;
+  --ui-label-4: #b4b4bb;
+
+  /* Fills for controls, pressed states and selected items, translucent so they take the surface's tone. */
+  --ui-fill: rgb(118 118 128 / 0.12);
+  --ui-fill-2: rgb(118 118 128 / 0.18);
+  --ui-fill-3: rgb(118 118 128 / 0.26);
+  --ui-hairline: rgb(0 0 0 / 0.1);
+
+  /* The material: a pane of frosted glass floating over the note. */
+  --ui-material: rgb(250 250 252 / 0.78);
+  --ui-material-thick: rgb(250 250 252 / 0.88);
+  --ui-material-solid: #f6f6f8;
+  --ui-material-filter: blur(30px) saturate(1.8);
+  /* Light catching the top edge, and a half-pixel outline that keeps the shape against white. */
+  --ui-material-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.75), 0 0 0 0.5px rgb(0 0 0 / 0.12);
+
+  /* An opaque surface for content that must not show the note through it: dialogs, fields. */
+  --ui-surface: #ffffff;
+  --ui-field: rgb(118 118 128 / 0.1);
+  /* The raised part of a control on a fill, such as a segmented control's chosen option. */
+  --ui-thumb: #ffffff;
+
+  /* The one strong control colour, for the primary action. */
+  --ui-tint: #000000;
+  --ui-tint-hover: #2a2a2d;
+  --ui-on-tint: #ffffff;
+  /* Selection outlines, focus and links in chrome. */
+  --ui-accent: #0a64f0;
+  --ui-focus: #0a64f0;
+  --ui-positive: #1a7f46;
+  --ui-danger: #d1281c;
+  --ui-danger-fill: rgb(209 40 28 / 0.1);
+
+  /* Elevation grows with the size of the surface: larger panes read as thicker. */
+  --ui-elevation-1: 0 1px 2px rgb(0 0 0 / 0.06), 0 6px 20px -8px rgb(0 0 0 / 0.2);
+  --ui-elevation-2: 0 2px 6px rgb(0 0 0 / 0.05), 0 18px 44px -14px rgb(0 0 0 / 0.3);
+  --ui-elevation-3: 0 4px 12px rgb(0 0 0 / 0.06), 0 32px 80px -24px rgb(0 0 0 / 0.38);
+  --ui-scrim: rgb(0 0 0 / 0.26);
+
+  color-scheme: light;
+}
+
+[data-chrome='dark'] {
+  --ui-label: #f5f5f7;
+  --ui-label-2: #b6b6bf;
+  --ui-label-3: #8c8c96;
+  --ui-label-4: #5a5a63;
+
+  --ui-fill: rgb(235 235 245 / 0.12);
+  --ui-fill-2: rgb(235 235 245 / 0.18);
+  --ui-fill-3: rgb(235 235 245 / 0.26);
+  --ui-hairline: rgb(255 255 255 / 0.14);
+
+  --ui-material: rgb(44 46 58 / 0.72);
+  --ui-material-thick: rgb(40 42 54 / 0.86);
+  --ui-material-solid: #2a2c37;
+  --ui-material-edge: inset 0 0.5px 0 rgb(255 255 255 / 0.16), 0 0 0 0.5px rgb(255 255 255 / 0.14);
+
+  --ui-surface: #1f2027;
+  --ui-field: rgb(235 235 245 / 0.1);
+  --ui-thumb: #5c5d68;
+
+  --ui-tint: #ffffff;
+  --ui-tint-hover: #e2e2e7;
+  --ui-on-tint: #000000;
+  --ui-accent: #4c9bff;
+  --ui-focus: #6aadff;
+  --ui-positive: #4cd480;
+  --ui-danger: #ff6a5f;
+  --ui-danger-fill: rgb(255 106 95 / 0.14);
+
+  --ui-elevation-1: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 24px -8px rgb(0 0 0 / 0.5);
+  --ui-elevation-2: 0 2px 6px rgb(0 0 0 / 0.3), 0 20px 48px -14px rgb(0 0 0 / 0.6);
+  --ui-elevation-3: 0 4px 12px rgb(0 0 0 / 0.35), 0 32px 80px -24px rgb(0 0 0 / 0.7);
+  --ui-scrim: rgb(0 0 0 / 0.5);
+
+  color-scheme: dark;
+}
+
+/*
+ * Without translucency (by preference, or where the browser cannot blur what
+ * is behind an element) the material becomes a solid pane of the same tone.
+ */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  [data-chrome] {
+    --ui-material: var(--ui-material-solid);
+    --ui-material-thick: var(--ui-material-solid);
+    --ui-material-filter: none;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root,
+  [data-chrome] {
+    --ui-material: var(--ui-material-solid);
+    --ui-material-thick: var(--ui-material-solid);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root,
+  [data-chrome] {
+    --ui-material: var(--ui-material-solid);
+    --ui-material-thick: var(--ui-material-solid);
+    --ui-material-filter: none;
+    --ui-hairline: rgb(128 128 128 / 0.6);
+  }
+}
+
+:root {
+  /*
+   * Allo, the full variable font. Its optical size follows the font size
+   * (`font-optical-sizing: auto`), so the display token names a role, not a
+   * different design.
+   */
+  --ui-font: 'Allo', -apple-system, system-ui, 'Segoe UI', Roboto, sans-serif;
+  --ui-font-display: var(--ui-font);
+
+  /*
+   * Roundness (Allo's ROND axis), by role, at the font's three named values.
+   * `--ui-rond` is the roundness of everything inside the element that sets
+   * it: the rule after `body` below turns it into `font-variation-settings`
+   * on every element, so setting the property on a container is enough.
+   *   --ui-rond-round   The wordmark and primary actions: the friendliest gestures.
+   *   --ui-rond-text    Everything else; Allo's default.
+   *   --ui-rond-sharp   Counts and dates, set with `font-variant-numeric: tabular-nums`.
+   * Faces without the axis, such as the other themes', ignore it.
+   */
+  --ui-rond-round: 100;
+  --ui-rond-text: 50;
+  --ui-rond-sharp: 0;
+  --ui-rond: var(--ui-rond-text);
+
+  /*
+   * Type scale, after Apple's text styles. Each size has its own tracking,
+   * tightening as the type grows. Allo's optical sizes already open small
+   * text and close up display text, so the tracking here only finishes the
+   * job: none for captions, a touch for body text, more for titles.
+   */
+  --ui-text-caption: 12px;
+  --ui-text-footnote: 13px;
+  --ui-text-subhead: 14px;
+  --ui-text-body: 15px;
+  --ui-text-title-3: 19px;
+  --ui-text-title-2: 22px;
+  --ui-text-title-1: 28px;
+  --ui-text-large: 34px;
+  --ui-track-caption: 0em;
+  --ui-track-body: -0.003em;
+  --ui-track-title: -0.01em;
+  --ui-track-large: -0.016em;
+
+  /*
+   * Weights. Allo's weight axis gains little between 400 and 500, so a medium
+   * that reads as distinct from regular sits above 500, and semibold above 600.
+   */
+  --ui-weight-medium: 540;
+  --ui-weight-semibold: 620;
+  --ui-weight-bold: 700;
+
+  /*
+   * Radii. Nested surfaces stay concentric: an inner radius is the outer one
+   * less the padding between them (a 26px dock with 6px padding holds 20px items).
+   */
+  --ui-radius-xs: 6px;
+  --ui-radius-sm: 10px;
+  --ui-radius-md: 14px;
+  --ui-radius-lg: 20px;
+  --ui-radius-xl: 26px;
+  --ui-radius-2xl: 32px;
+  --ui-radius-pill: 999px;
+
+  /* Sizes of tappable things: 36px on a desk, 44px under a finger. */
+  --ui-control: 36px;
+  --ui-control-sm: 30px;
+
+  /*
+   * Motion. The springs are Apple's two defaults written as CSS `linear()`
+   * curves, so a CSS transition moves like a spring yet still retargets from
+   * wherever it is when interrupted: `--ui-spring` is critically damped
+   * (damping 1, response 0.35s), for anything that should arrive and settle;
+   * `--ui-spring-bouncy` overshoots by about 1.5% (damping 0.8, response
+   * 0.35s), only for things the hand throws, such as a released sheet. Each
+   * needs its duration token, which is how long the spring takes to settle.
+   */
+  --ui-spring: linear(
+    0,
+    0.0583,
+    0.1823,
+    0.3239,
+    0.4589,
+    0.577,
+    0.675,
+    0.7537,
+    0.8154,
+    0.8629,
+    0.8989,
+    0.9259,
+    0.946,
+    0.9609,
+    0.9717,
+    0.9797,
+    0.9854,
+    0.9896,
+    0.9926,
+    0.9947,
+    0.9962,
+    0.9973,
+    1
+  );
+  --ui-spring-duration: 475ms;
+  --ui-spring-bouncy: linear(
+    0,
+    0.0409,
+    0.1381,
+    0.2623,
+    0.3935,
+    0.5191,
+    0.6317,
+    0.7281,
+    0.8072,
+    0.8699,
+    0.9178,
+    0.9532,
+    0.9782,
+    0.9951,
+    1.0057,
+    1.0118,
+    1.0146,
+    1.0151,
+    1.0144,
+    1.0128,
+    1.0109,
+    1.0089,
+    1.007,
+    1.0054,
+    1.0039,
+    1.0028,
+    1
+  );
+  --ui-spring-bouncy-duration: 450ms;
+  /* Strong curves for things that are not springs: entering and leaving, and moving on screen. */
+  --ui-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ui-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ui-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* Press feedback, hover and colour changes, small popovers, and anything leaving. */
+  --ui-dur-press: 120ms;
+  --ui-dur-fast: 160ms;
+  --ui-dur: 220ms;
+  --ui-dur-exit: 180ms;
+  /* Reserved for ambient changes the writer should barely notice. */
+  --ui-dur-ambient: 420ms;
+  --ui-press-scale: 0.96;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --ui-control: 44px;
+    --ui-control-sm: 40px;
+  }
+}
+
+/* ------------------------------------------------------------------ base */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  /* The page never scrolls sideways; a wide element is a bug to fix, not to scroll to. */
+  overflow-x: clip;
+  /* A ThemeScope page replaces this with its theme's colour, which then also shows past the page's ends. */
+  background: #ffffff;
+}
+
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  color: var(--ui-label);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-body);
+  letter-spacing: var(--ui-track-body);
+  line-height: 1.45;
+  /*
+   * Allo turns a typed "->" or "=>" into an arrow (its `clig` feature). People
+   * type these in notes and fields, so text shows exactly the characters typed,
+   * as it does in every other theme's face. Its other contextual forms (`calt`,
+   * brackets raised beside capitals) change no characters and stay on.
+   */
+  font-feature-settings: 'clig' 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/*
+ * `font-variation-settings` inherits as a resolved value, so a container that
+ * changes `--ui-rond` would not reach its children without this. `:where`
+ * keeps it at zero specificity: any rule that sets its own variation, such as
+ * a note title's `--note-title-variation`, still wins.
+ */
+:where(body, body *, body ::before, body ::after) {
+  font-variation-settings: 'ROND' var(--ui-rond);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  font-variation-settings: 'ROND' var(--ui-rond);
+  letter-spacing: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+input[type='checkbox'] {
+  accent-color: var(--ui-tint);
+}
+
+::selection {
+  background: rgb(10 100 240 / 0.22);
+}
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}

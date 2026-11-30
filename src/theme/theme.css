@@ -1,0 +1,87 @@
+/* =========================================================================
+   Note themes
+
+   The scope a note is drawn in, the space inside its sheet for each kind of
+   surface, and the flat ground behind it. Every value specific
+   to one theme arrives as a `--note-*` property from `ThemeScope`; nothing
+   here names a theme.
+   ========================================================================= */
+
+.theme-scope {
+  --note-measure: 600px;
+  position: relative;
+  isolation: isolate;
+  color: var(--note-ink);
+}
+
+.theme-scope ::selection {
+  background: var(--note-selection);
+}
+
+.theme-scope--page {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* A preview holds its backdrop, and anything fixed inside it, within its own box. */
+.theme-scope--frame {
+  overflow: clip;
+  contain: layout paint;
+}
+
+/*
+ * Space between the sheet's edge and its text. A card or sheet is a piece of
+ * paper with margins; bare text needs only enough to clear the screen's
+ * edge, since the page around it already has a gutter.
+ */
+.theme-scope:not([data-surface='bare']) {
+  --note-pad-block: 68px;
+  --note-pad-inline: 72px;
+}
+
+.theme-scope[data-surface='bare'] {
+  --note-pad-block: 32px;
+  --note-pad-inline: 0px;
+}
+
+@media (max-width: 640px) {
+  .theme-scope:not([data-surface='bare']) {
+    --note-pad-block: 40px;
+    --note-pad-inline: 22px;
+  }
+
+  .theme-scope[data-surface='bare'] {
+    --note-pad-block: 20px;
+    --note-pad-inline: 14px;
+  }
+}
+
+/* ---------------------------------------------------------------- backdrop */
+
+/*
+ * The ground never affects layout: it is taken out of flow, clipped to its
+ * own box (so nothing in it can widen the page), and contained, so the
+ * browser paints it without looking at the rest of the document.
+ */
+.nb {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+  background-color: var(--note-backdrop);
+}
+
+.theme-scope--page > .nb {
+  position: fixed;
+}
+
+/* Grain: fixed film noise, painted once. */
+.nb-grain {
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.45 0 0 0 0 0.4 0 0 0 1.6 -0.35'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  mix-blend-mode: overlay;
+}

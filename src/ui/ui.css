@@ -1,0 +1,596 @@
+/* =========================================================================
+   Chrome primitives
+
+   The material, the floating bar, the tool dock, the tray, the icon button
+   and the segmented control. All are system type on `--ui-*` tokens, so each
+   reads over any note theme, and each presses, hovers and focuses the same
+   way: a slight scale on press, a fill on hover where the pointer can hover,
+   and the focus ring for the keyboard.
+   ========================================================================= */
+
+:root {
+  /* Where the dock floats, which the tray and anything else at the bottom edge measure from. */
+  --ui-dock-bottom: calc(20px + env(safe-area-inset-bottom));
+  --ui-dock-height: 64px;
+  /* Icon sizes, mirrored by ICON_SIZE in icons.tsx: beside text, in an icon button, over a dock label. */
+  --ui-icon-sm: 16px;
+  --ui-icon-md: 20px;
+  --ui-icon-lg: 22px;
+  /* A status that wants attention, such as notes missing from the latest backup. */
+  --ui-attention: #d98a00;
+}
+
+/* ---------------------------------------------------------------- material */
+
+/* Frosted glass floating over the note; solid where translucency is reduced or unsupported (see tokens.css). */
+.ui-material {
+  background: var(--ui-material);
+  -webkit-backdrop-filter: var(--ui-material-filter);
+  backdrop-filter: var(--ui-material-filter);
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-1);
+  color: var(--ui-label);
+}
+
+/* ------------------------------------------------------------ icon button */
+
+.ui-icon-button {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--size);
+  height: var(--size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: transparent;
+  color: var(--ui-label-2);
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+.ui-icon-button svg {
+  display: block;
+  width: var(--icon);
+  height: var(--icon);
+}
+
+.ui-icon-button--sm {
+  --size: 30px;
+  --icon: var(--ui-icon-sm);
+}
+
+.ui-icon-button--md {
+  --size: 36px;
+  --icon: var(--ui-icon-md);
+}
+
+.ui-icon-button--lg {
+  --size: 44px;
+  --icon: var(--ui-icon-md);
+}
+
+/* Under a finger every icon button is at least 40px to hit, whatever size it looks. */
+@media (pointer: coarse) {
+  .ui-icon-button::after {
+    content: '';
+    position: absolute;
+    inset: min(0px, calc((var(--size) - 40px) / 2));
+  }
+}
+
+.ui-icon-button--material {
+  background: var(--ui-material);
+  -webkit-backdrop-filter: var(--ui-material-filter);
+  backdrop-filter: var(--ui-material-filter);
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-1);
+  color: var(--ui-label);
+}
+
+.ui-icon-button--filled {
+  background: var(--ui-fill);
+  color: var(--ui-label);
+}
+
+.ui-icon-button[aria-pressed='true'] {
+  background: var(--ui-fill-2);
+  color: var(--ui-label);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-icon-button--plain:hover:not(:disabled) {
+    background: var(--ui-fill);
+    color: var(--ui-label);
+  }
+
+  .ui-icon-button--filled:hover:not(:disabled) {
+    background: var(--ui-fill-2);
+  }
+
+  .ui-icon-button--material:hover:not(:disabled) {
+    background: var(--ui-material-thick);
+  }
+}
+
+.ui-icon-button:active:not(:disabled) {
+  transform: scale(var(--ui-press-scale));
+}
+
+.ui-icon-button:disabled {
+  opacity: 0.4;
+}
+
+/* ------------------------------------------------------------ floating bar */
+
+.ui-floating-bar {
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--ui-radius-pill);
+}
+
+.ui-floating-bar--top-start,
+.ui-floating-bar--top,
+.ui-floating-bar--top-end,
+.ui-floating-bar--bottom {
+  position: fixed;
+}
+
+.ui-floating-bar--top-start {
+  top: calc(16px + env(safe-area-inset-top));
+  left: calc(16px + env(safe-area-inset-left));
+}
+
+.ui-floating-bar--top-end {
+  top: calc(16px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
+}
+
+.ui-floating-bar--top {
+  top: calc(16px + env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+}
+
+.ui-floating-bar--bottom {
+  bottom: var(--ui-dock-bottom);
+  left: 50%;
+  translate: -50% 0;
+}
+
+/* -------------------------------------------------------------- tool dock */
+
+.ui-dock {
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px;
+  border-radius: var(--ui-radius-xl);
+  /* The dock carries labels over moving content, so it is the thicker material. */
+  background: var(--ui-material-thick);
+}
+
+.ui-dock--fixed {
+  position: fixed;
+  bottom: var(--ui-dock-bottom);
+  left: 50%;
+  translate: -50% 0;
+}
+
+.ui-dock--inline {
+  display: inline-flex;
+}
+
+.ui-dock__group {
+  display: flex;
+  gap: 2px;
+}
+
+.ui-dock__sep {
+  flex: none;
+  width: 1px;
+  height: 28px;
+  margin: 0 4px;
+  border-radius: 1px;
+  background: var(--ui-hairline);
+}
+
+.ui-dock__item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 68px;
+  height: 52px;
+  padding: 0 10px;
+  border: 0;
+  /* Concentric with the dock: its radius less its padding. */
+  border-radius: calc(var(--ui-radius-xl) - 6px);
+  background: transparent;
+  color: var(--ui-label-2);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+/* The glyph's box is exactly the icon size, so every icon shares one centre line whatever its shape. */
+.ui-dock__icon {
+  display: grid;
+  place-items: center;
+  width: var(--ui-icon-lg);
+  height: var(--ui-icon-lg);
+}
+
+.ui-dock__icon svg {
+  display: block;
+  width: var(--ui-icon-lg);
+  height: var(--ui-icon-lg);
+}
+
+.ui-dock__label {
+  display: inline-grid;
+  font-size: 11.5px;
+  font-weight: var(--ui-weight-medium);
+  letter-spacing: var(--ui-track-caption);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Each label reserves the width of its semibold form, so selecting an item never changes its width. */
+.ui-dock__label::after {
+  content: attr(data-label);
+  height: 0;
+  font-weight: var(--ui-weight-semibold);
+  visibility: hidden;
+}
+
+.ui-dock__item[data-active] {
+  background: var(--ui-fill);
+  color: var(--ui-label);
+}
+
+.ui-dock__item[data-active] .ui-dock__label {
+  font-weight: var(--ui-weight-semibold);
+}
+
+/* The one main action: the tint, with the round form of the typeface, as every primary button has. */
+.ui-dock__item--primary {
+  --ui-rond: var(--ui-rond-round);
+  background: var(--ui-tint);
+  color: var(--ui-on-tint);
+}
+
+.ui-dock__item--primary .ui-dock__label {
+  font-weight: var(--ui-weight-semibold);
+}
+
+.ui-dock__item[aria-disabled='true'] {
+  color: var(--ui-label-4);
+  cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-dock__item:not(.ui-dock__item--primary):not([aria-disabled='true']):hover {
+    color: var(--ui-label);
+  }
+
+  .ui-dock__item:not(.ui-dock__item--primary):not([data-active]):not([aria-disabled='true']):hover {
+    background: color-mix(in srgb, var(--ui-fill) 60%, transparent);
+  }
+
+  .ui-dock__item--primary:hover {
+    background: var(--ui-tint-hover);
+  }
+}
+
+.ui-dock__item:active:not([aria-disabled='true']) {
+  transform: scale(var(--ui-press-scale));
+}
+
+.ui-dock__item:focus-visible {
+  outline-offset: -2px;
+}
+
+.ui-dock__item--primary:focus-visible {
+  outline-offset: 2px;
+}
+
+/* A status dot at the icon's top right corner, ringed in the dock's own tone so it reads as cut out of the glyph. */
+.ui-dock__badge {
+  position: absolute;
+  top: 7px;
+  left: calc(50% + var(--ui-icon-lg) / 2 - 5px);
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ui-attention);
+  box-shadow: 0 0 0 2px var(--ui-material-solid);
+}
+
+/* On a phone the dock spans the screen and every item takes an equal share of it. */
+@media (max-width: 640px) {
+  .ui-dock--fixed {
+    right: 8px;
+    left: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    translate: none;
+  }
+
+  .ui-dock--fixed .ui-dock__item {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 2px;
+  }
+
+  .ui-dock--fixed .ui-dock__group {
+    flex: var(--ui-dock-group-count, 3) 1 0;
+    min-width: 0;
+  }
+
+  .ui-dock--fixed .ui-dock__sep {
+    margin: 0 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dock__item:active:not([aria-disabled='true']) {
+    transform: none;
+  }
+}
+
+/* ------------------------------------------------------------------ tray */
+
+/*
+ * The tray grows out of the dock: it enters from just below its resting
+ * place, scaled a touch smaller from its bottom edge, on the critically
+ * damped spring, and leaves the same way, faster. Opening and closing
+ * mid-flight retargets from wherever it is.
+ */
+.ui-tray {
+  z-index: 49;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--ui-radius-2xl);
+  background: var(--ui-material-thick);
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-2);
+  /* Set from the opener's centre when the tray opens (see Tray.tsx), so it grows out of that item. */
+  transform-origin: var(--ui-tray-origin-x, 50%) 100%;
+  transition:
+    transform var(--ui-spring-duration) var(--ui-spring),
+    opacity var(--ui-dur) var(--ui-ease-out),
+    translate var(--ui-spring-duration) var(--ui-spring);
+}
+
+.ui-tray:focus-visible {
+  outline: none;
+}
+
+.ui-tray[data-open='false'] {
+  opacity: 0;
+  transform: translateY(8px) scale(0.94);
+  pointer-events: none;
+  transition-duration: var(--ui-dur-exit);
+  transition-timing-function: var(--ui-ease-out);
+}
+
+@starting-style {
+  .ui-tray[data-open='true'] {
+    opacity: 0;
+    transform: translateY(8px) scale(0.94);
+  }
+}
+
+.ui-tray--fixed {
+  position: fixed;
+  bottom: calc(var(--ui-dock-bottom) + var(--ui-dock-height) + 12px);
+  left: 50%;
+  width: min(760px, calc(100vw - 40px));
+  margin-left: max(-380px, calc(-50vw + 20px));
+}
+
+/* A tray as wide as its contents, centred over the dock. */
+.ui-tray--fixed.ui-tray--fit {
+  right: 0;
+  left: 0;
+  width: fit-content;
+  max-width: calc(100vw - 40px);
+  margin-inline: auto;
+}
+
+.ui-tray__handle {
+  display: none;
+}
+
+.ui-tray__body {
+  padding: 16px;
+  min-width: 0;
+}
+
+/*
+ * On a phone the tray is a sheet resting on the dock, spanning the screen. It
+ * slides up from below its own height and leaves the same way, along the
+ * path a finger drags it.
+ */
+@media (max-width: 640px) {
+  .ui-tray--fixed,
+  .ui-tray--fixed.ui-tray--fit {
+    right: 8px;
+    left: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom) + var(--ui-dock-height) + 8px);
+    width: auto;
+    max-width: none;
+    margin: 0;
+    border-radius: var(--ui-radius-2xl);
+    transform-origin: 50% 100%;
+  }
+
+  .ui-tray--fixed[data-open='false'] {
+    opacity: 1;
+    transform: translateY(calc(100% + var(--ui-dock-height) + 24px));
+    transition-duration: 240ms;
+    transition-timing-function: var(--ui-ease-drawer);
+  }
+
+  @starting-style {
+    .ui-tray--fixed[data-open='true'] {
+      opacity: 1;
+      transform: translateY(calc(100% + var(--ui-dock-height) + 24px));
+    }
+  }
+
+  .ui-tray__handle {
+    display: flex;
+    justify-content: center;
+    padding: 6px 0 0;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  .ui-tray__body {
+    padding: 8px 16px 16px;
+  }
+}
+
+.ui-tray__grabber {
+  position: relative;
+  width: 36px;
+  height: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-fill-3);
+}
+
+/* A 44px target around the small bar. */
+.ui-tray__grabber::after {
+  content: '';
+  position: absolute;
+  inset: -16px -12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-tray,
+  .ui-tray--fixed[data-open='false'],
+  .ui-tray[data-open='false'] {
+    transform: none;
+    transition-property: opacity;
+  }
+
+  .ui-tray--fixed[data-open='false'] {
+    opacity: 0;
+  }
+
+  @starting-style {
+    .ui-tray[data-open='true'],
+    .ui-tray--fixed[data-open='true'] {
+      opacity: 0;
+      transform: none;
+    }
+  }
+}
+
+/* ------------------------------------------------------- segmented control */
+
+.ui-segmented {
+  --pad: 2px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+  padding: var(--pad);
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-fill);
+  isolation: isolate;
+}
+
+.ui-segmented--md {
+  height: var(--ui-control);
+}
+
+.ui-segmented--sm {
+  height: var(--ui-control-sm);
+  font-size: var(--ui-text-footnote);
+}
+
+/* The raised thumb under the chosen option, moved by the option's index so nothing is measured. */
+.ui-segmented__thumb {
+  position: absolute;
+  z-index: -1;
+  top: var(--pad);
+  bottom: var(--pad);
+  left: var(--pad);
+  width: calc((100% - 2 * var(--pad)) / var(--count));
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-thumb);
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.06),
+    0 1px 3px rgb(0 0 0 / 0.12);
+  transform: translateX(calc(var(--index) * 100%));
+  transition: transform var(--ui-spring-duration) var(--ui-spring);
+}
+
+.ui-segmented__option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: transparent;
+  color: var(--ui-label-2);
+  font-weight: var(--ui-weight-medium);
+  transition:
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+.ui-segmented__option[aria-checked='true'] {
+  color: var(--ui-label);
+  font-weight: var(--ui-weight-semibold);
+}
+
+/* Each label reserves the width of its semibold form, so choosing an option never nudges its neighbours. */
+.ui-segmented__label {
+  display: inline-grid;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-segmented__label::after {
+  content: attr(data-label);
+  height: 0;
+  font-weight: var(--ui-weight-semibold);
+  visibility: hidden;
+}
+
+.ui-segmented__option:active {
+  transform: scale(var(--ui-press-scale));
+}
+
+.ui-segmented__option:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ui-segmented__option[aria-checked='false']:hover {
+    color: var(--ui-label);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-segmented__thumb {
+    transition-duration: 0ms;
+  }
+}

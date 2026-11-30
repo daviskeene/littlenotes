@@ -1,0 +1,249 @@
+/* =========================================================================
+   Controls
+
+   Buttons, the text field, an inline action and the hint and error lines,
+   shared by every dialog, bar and tray so they all press, focus and report
+   errors the same way. Everything is chrome: system type and `--ui-*`
+   tokens, so it reads over any note theme.
+
+   Buttons
+     .btn               Base: a pill `--ui-control` tall, scaling slightly on press.
+     .btn-primary       The one main action on a surface, in the tint (black, or white on dark chrome).
+     .btn-secondary     A filled, quieter action beside a primary.
+     .btn-quiet         No fill until hovered, for tertiary actions.
+     .btn-danger        Added to any of the above for a destructive action.
+     .btn-sm            A smaller pill, `--ui-control-sm` tall, for dense bars.
+   ========================================================================= */
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  height: var(--ui-control);
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  font-size: var(--ui-text-body);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: var(--ui-track-body);
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out),
+    opacity var(--ui-dur-fast) ease;
+}
+
+.btn svg {
+  flex: none;
+}
+
+.btn:active:not(:disabled):not([aria-disabled='true']) {
+  transform: scale(var(--ui-press-scale));
+}
+
+.btn:disabled {
+  opacity: 0.4;
+}
+
+.btn[aria-disabled='true'],
+.btn[aria-busy='true'] {
+  cursor: progress;
+}
+
+.btn-sm {
+  height: var(--ui-control-sm);
+  padding: 0 12px;
+  font-size: var(--ui-text-subhead);
+}
+
+.btn-primary {
+  --ui-rond: var(--ui-rond-round);
+  overflow: hidden;
+  background: var(--ui-tint);
+  color: var(--ui-on-tint);
+}
+
+.btn-secondary {
+  background: var(--ui-fill);
+  color: var(--ui-label);
+}
+
+.btn-quiet {
+  padding: 0 12px;
+  background: transparent;
+  color: var(--ui-label-2);
+}
+
+.btn-primary.btn-danger {
+  background: var(--ui-danger);
+  color: #ffffff;
+}
+
+.btn-secondary.btn-danger,
+.btn-quiet.btn-danger {
+  color: var(--ui-danger);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .btn-primary:hover:not(:disabled) {
+    background: var(--ui-tint-hover);
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--ui-fill-2);
+  }
+
+  .btn-quiet:hover:not(:disabled) {
+    background: var(--ui-fill);
+    color: var(--ui-label);
+  }
+
+  .btn-primary.btn-danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--ui-danger), black 12%);
+  }
+
+  .btn-quiet.btn-danger:hover:not(:disabled),
+  .btn-secondary.btn-danger:hover:not(:disabled) {
+    background: var(--ui-danger-fill);
+    color: var(--ui-danger);
+  }
+}
+
+.input {
+  min-width: 0;
+  height: var(--ui-control);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  background: var(--ui-field);
+  color: var(--ui-label);
+  font-size: var(--ui-text-body);
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    box-shadow var(--ui-dur-fast) ease;
+}
+
+.input::placeholder {
+  color: var(--ui-label-3);
+}
+
+.input:focus-visible {
+  outline: none;
+  background: var(--ui-surface);
+  box-shadow:
+    0 0 0 1px var(--ui-focus),
+    0 0 0 4px color-mix(in srgb, var(--ui-focus) 22%, transparent);
+}
+
+.input[readonly] {
+  color: var(--ui-label-2);
+}
+
+.input[aria-invalid='true'] {
+  box-shadow: inset 0 0 0 1px var(--ui-danger);
+}
+
+.input:disabled {
+  opacity: 0.6;
+}
+
+/* Both labels share one cell, so a button is as wide as the longer one and never jumps between them. */
+.swap {
+  position: relative;
+  display: inline-grid;
+}
+
+.swap > * {
+  grid-area: 1 / 1;
+  text-align: center;
+}
+
+.swap__off {
+  visibility: hidden;
+}
+
+.swap__on {
+  animation: swap-in 200ms var(--ui-ease-out);
+}
+
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+
+/* An action set inside a sentence, such as loading a backup from an error. */
+.inline-action {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: var(--ui-weight-semibold);
+  color: var(--ui-label);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.18em;
+  transition: text-decoration-color var(--ui-dur-fast) ease;
+}
+
+.inline-action:hover {
+  text-decoration-color: currentColor;
+}
+
+/* One line under a field or a form: guidance in a secondary label, problems in the danger colour. */
+.hint,
+.error-line {
+  margin: 6px 0 0;
+  font-size: var(--ui-text-footnote);
+  letter-spacing: 0;
+  line-height: 1.45;
+  color: var(--ui-label-2);
+  text-wrap: pretty;
+}
+
+.hint--error,
+.error-line {
+  color: var(--ui-danger);
+}
+
+.error-line {
+  margin-top: 14px;
+}
+
+/* Kept in the tree while empty so assistive technology hears what is later written into it. */
+.error-line:empty {
+  margin: 0;
+}
+
+/* Present for assistive technology, invisible on screen. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (pointer: coarse) {
+  /* 16px keeps iOS Safari from zooming the page when a field takes focus. */
+  .input {
+    font-size: 16px;
+  }
+
+  .inline-action {
+    padding: 10px 0;
+    margin: -10px 0;
+  }
+}

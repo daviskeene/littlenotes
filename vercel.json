@@ -1,0 +1,27 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/api/letters/:route*", "destination": "/api/letters?__route=:route*" },
+    { "source": "/((?!api/|assets/|favicon\\.svg$).*)", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/n/(.*)",
+      "headers": [
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "X-Robots-Tag", "value": "noindex" }
+      ]
+    },
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "X-Robots-Tag", "value": "noindex" }
+      ]
+    }
+  ],
+  "crons": [{ "path": "/api/sweep", "schedule": "17 4 * * *" }]
+}

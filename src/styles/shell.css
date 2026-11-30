@@ -1,0 +1,37 @@
+/* =========================================================================
+   Page frame
+
+   The page every view writes or reads on, and the sheet a note sits on.
+   The sheet is the note theme's surface: an opaque card, a flat hairlined
+   sheet, or nothing at all, with the text set straight on the ground. Its look comes
+   entirely from the `--note-*` properties of the surrounding ThemeScope.
+   ========================================================================= */
+
+.page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 56px 24px 112px;
+}
+
+.sheet {
+  width: 100%;
+  max-width: calc(var(--note-measure, 600px) + 2 * var(--note-pad-inline, 72px));
+  min-height: 72vh;
+  margin: 0 auto;
+  padding: var(--note-pad-block, 68px) var(--note-pad-inline, 72px) calc(var(--note-pad-block, 68px) * 1.25);
+  background: var(--note-surface, transparent);
+  border-radius: var(--note-surface-radius, 0);
+  box-shadow: var(--note-surface-shadow, none);
+  color: var(--note-ink);
+  overflow-wrap: break-word;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 8px 8px 72px;
+  }
+
+  .sheet {
+    min-height: calc(100dvh - 16px);
+  }
+}

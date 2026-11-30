@@ -1,0 +1,506 @@
+/* =========================================================================
+   Home
+
+   The writer's notes laid out on the desk's canvas (src/shell/), square to
+   its dot grid: a few large and centred as a group, more on a grid of
+   smaller cards, all at the sizes in deskGrid.ts. With no notes yet the
+   templates themselves lie on the canvas. Everything here is chrome on a
+   neutral ground, so the only colour belongs to the notes.
+   ========================================================================= */
+
+.home {
+  --card-radius: 16px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  /* Five dot rows down, so the first row of cards starts on the grid. */
+  padding: 120px 24px var(--desk-clearance);
+  background-image: radial-gradient(circle at center, var(--desk-dot) 0 1px, transparent 1.5px);
+  background-size: 24px 24px;
+  /* The dots start at the gallery's left edge, set as --grid-w by home, so each gutter has a line of dots down its middle. */
+  background-position: calc(50% + 12px - var(--grid-w, 0px) / 2) 0;
+}
+
+/*
+ * Words on the canvas sit on clear ground: the dots stop at the edges of
+ * each card with its captions and of the sentences below, and those edges
+ * fall midway between dots, so no dot is ever cut or shows through text.
+ */
+.card,
+.templates--page > li,
+.home__lede,
+.home__empty {
+  background-color: var(--desk-canvas);
+}
+
+.home__empty[data-centre='between'] {
+  max-width: 432px;
+}
+
+/*
+ * The first-run sentence takes four rows of dots and the space of one more
+ * below it, so the templates under it start on the grid however its lines
+ * wrap; its width is an odd number of dots, centred on the column of dots
+ * down the middle of the templates.
+ */
+.home__lede {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 648px;
+  min-height: 96px;
+  margin: 0 auto 24px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-text-title-2);
+  font-weight: var(--ui-weight-medium);
+  line-height: 1.4;
+  letter-spacing: var(--ui-track-title);
+  text-align: center;
+  text-wrap: balance;
+}
+
+/*
+ * Like the sentence above, whole rows tall (two rows of space around lines
+ * one row high) and as wide as keeps its edges between dots: an odd number
+ * of dots when the page's centre is on a column of them, an even number when
+ * it falls between two.
+ */
+.home__empty {
+  max-width: 408px;
+  margin: 0 auto;
+  padding: 48px 0;
+  color: var(--ui-label-2);
+  font-size: 17px;
+  line-height: 24px;
+  text-align: center;
+  text-wrap: pretty;
+}
+
+/* ------------------------------------------------------------- gallery */
+
+.gallery,
+.templates {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/*
+ * One grid of fixed columns, centred. Under a long list, a short last row
+ * starts at the left like every row above it; a few notes make a grid only
+ * as wide as they are, so they sit centred as a group.
+ */
+.gallery,
+.templates--page {
+  grid-template-columns: repeat(var(--cols, 2), var(--card, minmax(0, 1fr)));
+  column-gap: var(--gap, 24px);
+  row-gap: 24px;
+  justify-content: center;
+}
+
+.gallery[data-size='large'] {
+  --card-radius: 20px;
+}
+
+.card {
+  position: relative;
+  min-width: 0;
+}
+
+.card__link,
+.template {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.card__link:focus-visible,
+.template:focus-visible {
+  outline: none;
+}
+
+/*
+ * The thumbnail's frame. It skips rendering while far off screen, so a long
+ * gallery costs only the cards near the viewport; its size comes from its
+ * own aspect ratio, so skipping never moves the layout.
+ */
+.card__frame,
+.template__frame {
+  position: relative;
+  display: block;
+  /* Explicit, so a frame skipped while off screen keeps its column's width rather than its intrinsic size. */
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--card-radius, 16px);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 216px auto 288px;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.08),
+    0 1px 2px rgb(0 0 0 / 0.05),
+    0 10px 28px -14px rgb(0 0 0 / 0.22);
+  transition:
+    transform 260ms var(--ui-ease-out),
+    box-shadow var(--ui-dur) ease;
+}
+
+.card__link:focus-visible .card__frame,
+.template:focus-visible .template__frame {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 3px;
+}
+
+/* Lifted a little toward the pointer, the way a card on a desk comes up to be picked. */
+@media (hover: hover) and (pointer: fine) {
+  .card__link:hover .card__frame,
+  .template:hover:not([aria-disabled='true']) .template__frame {
+    transform: translateY(-3px);
+    box-shadow:
+      0 0 0 0.5px rgb(0 0 0 / 0.08),
+      0 2px 4px rgb(0 0 0 / 0.05),
+      0 22px 44px -16px rgb(0 0 0 / 0.32);
+  }
+}
+
+.card__link:active .card__frame,
+.template:active:not([aria-disabled='true']) .template__frame {
+  transform: scale(0.97);
+  transition-duration: var(--ui-dur-press);
+}
+
+/*
+ * Under each card, a title line and a state line in a block exactly two dot
+ * rows tall, so with the 24px row gap every row of cards is a whole number
+ * of rows of dots and the next row starts on the grid.
+ */
+.card__title,
+.template__name {
+  margin-top: 10px;
+  overflow: hidden;
+  font-size: var(--ui-text-body);
+  font-weight: var(--ui-weight-semibold);
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/*
+ * The caption starts a little inside the card's edge, where the rounded
+ * corner above it has finished turning, so the text reads as aligned with
+ * the card instead of hanging out past its corner.
+ */
+.card__title,
+.card__state,
+.template__name {
+  padding-left: 6px;
+}
+
+.card__title {
+  /* Room for the delete button at the end of the title's line. */
+  padding-right: 32px;
+}
+
+.card__state {
+  overflow: hidden;
+  font-size: var(--ui-text-footnote);
+  line-height: 18px;
+  letter-spacing: 0;
+  color: var(--ui-label-3);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gallery[data-size='large'] .card__title {
+  font-size: 16px;
+}
+
+/* At the end of the title's line, centred on it, so the thumbnail itself never carries controls. */
+.card__delete {
+  position: absolute;
+  right: 0;
+  bottom: 13px;
+  color: var(--ui-label-3);
+}
+
+/* With a pointer it appears with the card's hover or focus; on touch it is always there, as quietly. */
+@media (hover: hover) and (pointer: fine) {
+  .card__delete {
+    opacity: 0;
+    transition: opacity var(--ui-dur-fast) ease;
+  }
+
+  .card:hover .card__delete,
+  .card:focus-within .card__delete {
+    opacity: 1;
+  }
+
+  .card__delete:hover {
+    color: var(--ui-danger);
+  }
+}
+
+@media (pointer: coarse) {
+  .card__delete {
+    right: -2px;
+    bottom: 13px;
+  }
+
+  .card__title {
+    padding-right: 30px;
+  }
+}
+
+/* ------------------------------------------------------------ templates */
+
+.template__name {
+  margin-top: 10px;
+}
+
+/* In the Write tray: five small templates in a row, their names centred under them. */
+.templates--tray {
+  --card-radius: 12px;
+  grid-template-columns: repeat(5, 112px);
+  gap: 12px;
+  padding: 2px;
+}
+
+.templates--tray .template__name {
+  margin-top: 8px;
+  font-size: var(--ui-text-footnote);
+  line-height: 16px;
+  text-align: center;
+}
+
+.templates--tray .template__frame {
+  contain-intrinsic-size: auto 150px;
+}
+
+.template[aria-disabled='true'] {
+  cursor: progress;
+}
+
+/* ------------------------------------------------------------ thumbnail */
+
+/*
+ * A note in miniature (Thumbs.tsx). The card is a frame onto the note's
+ * backdrop; the slot is where its sheet sits, in the card's own units; the
+ * page inside it is the note's sheet as a 390px phone lays it out (its width
+ * and padding are set by Thumbs.tsx), with the note's own surface and type,
+ * scaled down by `--mini-k` (the slot's width over the page's) from its top
+ * left corner. The page runs on past the card's bottom edge, which clips it.
+ */
+.mini {
+  display: block;
+  width: 100%;
+  height: 100%;
+  container-type: inline-size;
+  border-radius: inherit;
+}
+
+.mini__slot {
+  position: absolute;
+  inset: 7cqw 5cqw 0;
+}
+
+/* Bare text has no paper, so its sheet takes the card's width less the phone page's 8px gutter. */
+.mini[data-surface='bare'] .mini__slot {
+  inset: 2cqw 2cqw 0;
+}
+
+.mini__page {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  /* Tall enough, at the smallest scale a card is drawn at, to reach past the card's bottom. */
+  min-height: 1000%;
+  padding: var(--note-pad-block) var(--note-pad-inline);
+  border-radius: var(--note-surface-radius);
+  background: var(--note-surface);
+  box-shadow: var(--note-surface-shadow);
+  color: var(--note-ink);
+  overflow-wrap: break-word;
+  transform-origin: 0 0;
+  /* Nothing is drawn until the card has been measured, which happens before its first paint. */
+  scale: var(--mini-k, 0);
+}
+
+.mini .ws-title,
+.mini .ws-body,
+.mini .letter-from,
+.mini__p {
+  display: block;
+}
+
+/*
+ * The phone's sizes, which surface.css sets by the viewport's width: the
+ * title at its size for a 390px screen (4.2vw is 16.38px there), the body a
+ * pixel smaller than on a wide screen.
+ */
+.mini .ws-title {
+  font-size: min(var(--note-title-size), calc(var(--note-title-size) * 0.42 + 16.38px));
+}
+
+.mini .ws-body {
+  font-size: calc(var(--note-body-size) - 1px);
+}
+
+/* The base styles Tiptap gives every editor's text (`.ProseMirror`), which the note is drawn with, so lines break where they break there. */
+.mini .ws-body {
+  min-height: 0;
+  white-space: break-spaces;
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0;
+}
+
+/* The words wait for the theme's typefaces (see useFontsReady) on the bare sheet, then fade in together. */
+.mini__page > * {
+  transition: opacity var(--ui-dur) ease;
+}
+
+.mini[data-fonts='pending'] .mini__page > * {
+  opacity: 0;
+  transition: none;
+}
+
+.mini__link {
+  color: var(--note-link);
+  text-decoration: underline;
+  text-decoration-color: var(--note-link-line);
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.17em;
+}
+
+.mini__prompt {
+  color: var(--note-ink-soft);
+}
+
+.mini__embed {
+  display: block;
+}
+
+.mini .letter-image__img[data-arrived] {
+  animation: mini-photo-in var(--ui-dur) ease;
+}
+
+@keyframes mini-photo-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* --------------------------------------------------------------- dialogs */
+
+.confirm {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.confirm--stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* ----------------------------------------------------------- transitions */
+
+/* A note's card and its editor share this name while one becomes the other. */
+::view-transition-group(note) {
+  overflow: clip;
+  border-radius: var(--card-radius, 18px);
+  animation-duration: 440ms;
+  animation-timing-function: var(--ui-ease-drawer);
+}
+
+::view-transition-old(note),
+::view-transition-new(note) {
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  animation-duration: 300ms;
+  animation-timing-function: ease;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 280ms;
+}
+
+/* ---------------------------------------------------------------- phones */
+
+@media (max-width: 640px) {
+  /*
+   * Two fluid columns fill a phone's width, which no fixed grid of dots can
+   * line up with, so the canvas is plain there.
+   */
+  .home {
+    --card-radius: 14px;
+    padding: 84px 16px var(--desk-clearance);
+    background-image: none;
+  }
+
+  .gallery[data-size='large'] {
+    --card-radius: 16px;
+  }
+
+  .home__lede {
+    min-height: 0;
+    margin-bottom: 28px;
+    font-size: var(--ui-text-title-3);
+  }
+
+  .gallery,
+  .templates--page {
+    row-gap: 20px;
+  }
+
+  .card__title,
+  .template__name,
+  .gallery[data-size='large'] .card__title {
+    font-size: var(--ui-text-subhead);
+  }
+
+  .card__state {
+    font-size: var(--ui-text-caption);
+  }
+
+  /* In the phone's sheet the templates scroll sideways, out to the sheet's edges. */
+  .templates--tray {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 104px;
+    margin: 0 -16px;
+    padding: 2px 16px 4px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 16px;
+    scrollbar-width: none;
+  }
+
+  .templates--tray::-webkit-scrollbar {
+    display: none;
+  }
+
+  .templates--tray > li {
+    scroll-snap-align: start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card__link:active .card__frame,
+  .card__link:hover .card__frame,
+  .template:active .template__frame,
+  .template:hover .template__frame {
+    transform: none;
+  }
+}
