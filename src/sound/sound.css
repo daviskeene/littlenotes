@@ -1,0 +1,813 @@
+/* =========================================================================
+   Soundtrack
+
+   On the reader's page: the provider's own player at the top of the open
+   note, framed in the chrome material and never covered, and a small floating
+   player that takes over at the top of the screen once that player has
+   scrolled away. In the writing view: the Song tray, where a link is pasted
+   and the chosen song can be heard.
+   ========================================================================= */
+
+/* ------------------------------------------------------------ reader */
+
+.pl-card {
+  width: 100%;
+  margin: 0 auto 14px;
+  padding: 5px;
+  /* Concentric with the provider's own 12px corners inside the frame. */
+  border-radius: 17px;
+  background: var(--ui-material);
+  -webkit-backdrop-filter: var(--ui-material-filter);
+  backdrop-filter: var(--ui-material-filter);
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-1);
+}
+
+.pl-card--spotify {
+  max-width: 440px;
+}
+
+/* YouTube's terms ask for a player at least 200px tall; 16:9 at this width is comfortably over. */
+.pl-card--youtube {
+  max-width: 560px;
+}
+
+/*
+ * While the note is still closed the player loads out of sight, on screen but
+ * transparent and behind everything, so the opening press can start it at once.
+ */
+.pl-card[data-waiting] {
+  position: fixed;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 400px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pl-host {
+  overflow: hidden;
+  border-radius: 12px;
+  background: #282828;
+}
+
+.pl-card--spotify .pl-host {
+  height: 80px;
+}
+
+.pl-card--youtube .pl-host {
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  background: #000000;
+}
+
+.pl-host iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* The floating player: one pill of material, title on the left and its single button on the right. */
+.pl-mini {
+  position: fixed;
+  z-index: 40;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(360px, calc(100vw - 32px));
+  height: 48px;
+  padding: 4px;
+  border-radius: var(--ui-radius-pill);
+  /* It floats over the note's text as it scrolls, so the material is kept almost opaque for its title to stay legible. */
+  background: color-mix(in srgb, var(--ui-material-solid) 92%, transparent);
+  -webkit-backdrop-filter: var(--ui-material-filter);
+  backdrop-filter: var(--ui-material-filter);
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-2);
+  color: var(--ui-label);
+  translate: -50% 0;
+  transition:
+    opacity var(--ui-dur) var(--ui-ease-out),
+    transform var(--ui-dur) var(--ui-ease-out),
+    visibility 0s linear 0s;
+}
+
+.pl-mini[data-shown='false'] {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.97);
+  visibility: hidden;
+  transition-duration: var(--ui-dur-exit), var(--ui-dur-exit), 0s;
+  transition-delay: 0s, 0s, var(--ui-dur-exit);
+}
+
+/* Without a title the pill is only the level and the button, so it starts a little further in. */
+.pl-mini:not(:has(.pl-mini__text)) {
+  padding-left: 14px;
+}
+
+.pl-mini__art {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  outline: 1px solid rgb(0 0 0 / 0.1);
+  outline-offset: -1px;
+}
+
+[data-chrome='dark'] .pl-mini__art {
+  outline-color: rgb(255 255 255 / 0.1);
+}
+
+.pl-mini__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-left: 2px;
+  line-height: 1.2;
+}
+
+.pl-mini:not(:has(.pl-mini__art)) .pl-mini__text {
+  padding-left: 14px;
+}
+
+.pl-mini__title,
+.pl-mini__artist {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pl-mini__title {
+  font-size: var(--ui-text-subhead);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.pl-mini__artist {
+  font-size: var(--ui-text-caption);
+  letter-spacing: var(--ui-track-caption);
+  color: var(--ui-label-2);
+}
+
+/* Three short bars that rise and fall while sound plays, and rest low when it does not. */
+.pl-mini__level {
+  display: flex;
+  align-items: flex-end;
+  flex: none;
+  gap: 2px;
+  height: 12px;
+  margin-left: auto;
+  padding-left: 4px;
+}
+
+.pl-mini__level span {
+  width: 2.5px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--ui-label-2);
+  transform: scaleY(0.3);
+  transform-origin: 50% 100%;
+  transition: transform var(--ui-dur) var(--ui-ease-out);
+}
+
+.pl-mini[data-playing] .pl-mini__level span {
+  animation: pl-level 900ms ease-in-out infinite alternate;
+}
+
+.pl-mini[data-playing] .pl-mini__level span:nth-child(2) {
+  animation-duration: 700ms;
+  animation-delay: -300ms;
+}
+
+.pl-mini[data-playing] .pl-mini__level span:nth-child(3) {
+  animation-duration: 1100ms;
+  animation-delay: -600ms;
+}
+
+@keyframes pl-level {
+  from {
+    transform: scaleY(0.3);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+.pl-mini__toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  /* Concentric with the pill's end: its 26px radius less the 4px padding. */
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ui-fill);
+  color: var(--ui-label);
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pl-mini__toggle:hover {
+    background: var(--ui-fill-2);
+  }
+}
+
+.pl-mini__toggle:active {
+  transform: scale(var(--ui-press-scale));
+}
+
+/* Under a finger the button answers to at least 44px. */
+@media (pointer: coarse) {
+  .pl-mini__toggle::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+}
+
+/* Both icons stay in place and cross-fade, so the change reads as one control changing state. */
+.pl-mini__icon {
+  grid-area: 1 / 1;
+  fill: currentColor;
+  transition:
+    opacity 140ms cubic-bezier(0.2, 0, 0, 1),
+    transform 140ms cubic-bezier(0.2, 0, 0, 1),
+    filter 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* The triangle's visual centre sits left of its box. */
+.pl-mini__play {
+  translate: 1px 0;
+}
+
+.pl-mini__toggle[data-sounding='true'] .pl-mini__play,
+.pl-mini__toggle[data-sounding='false'] .pl-mini__pause {
+  opacity: 0;
+  transform: scale(0.25);
+  filter: blur(4px);
+}
+
+/* ------------------------------------------------------------ reader: Apple preview */
+
+/*
+ * An Apple preview's player: one pill of material, in the dock at the bottom
+ * of the window that `NoteStage` draws, with the note's colophon beneath it.
+ * Cover, song, Apple's badge, then the play button as the round control at
+ * the far end; the cover and the button sit 4px in from either end, so both
+ * ends of the pill are concentric with what they hold.
+ */
+.pl-song {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: 100%;
+  height: 52px;
+  padding: 4px;
+  border-radius: var(--ui-radius-pill);
+  /* It floats over the note's text, so the material is kept almost opaque for the title to stay legible. */
+  background: color-mix(in srgb, var(--ui-material-solid) 92%, transparent);
+  -webkit-backdrop-filter: var(--ui-material-filter);
+  backdrop-filter: var(--ui-material-filter);
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-2);
+  color: var(--ui-label);
+  /* It rises into place as the opened note settles, once, after the opening's ink has spread. */
+  transition:
+    opacity var(--ui-dur-ambient) var(--ui-ease-out) 260ms,
+    transform var(--ui-dur-ambient) var(--ui-ease-out) 260ms;
+}
+
+@starting-style {
+  .pl-song {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (min-width: 521px) {
+  .pl-song {
+    max-width: 440px;
+  }
+}
+
+.pl-song__art {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  /* Concentric with the pill: its radius less the 4px padding. */
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--ui-fill);
+  outline: 1px solid rgb(0 0 0 / 0.1);
+  outline-offset: -1px;
+}
+
+[data-chrome='dark'] .pl-song__art {
+  outline-color: rgb(255 255 255 / 0.1);
+}
+
+.pl-song__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.pl-song__title,
+.pl-song__artist {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pl-song__title {
+  font-size: var(--ui-text-body);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.pl-song__artist {
+  font-size: var(--ui-text-caption);
+  letter-spacing: var(--ui-track-caption);
+  color: var(--ui-label-2);
+}
+
+/*
+ * Apple's badge, exactly as Apple draws it, at the 30px minimum its
+ * guidelines set for screens and centred on the pill's middle, with 11px of
+ * the pill above and below it and 12px beside it: more than the clear space
+ * Apple asks for, a tenth of its height.
+ */
+.pl-song__badge {
+  flex: none;
+  display: block;
+  border-radius: 6px;
+}
+
+.pl-song__badge img {
+  display: block;
+  width: auto;
+  height: 30px;
+}
+
+.pl-song__toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  /* Concentric with the pill's end: its 26px radius less the 4px padding. */
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ui-fill);
+  color: var(--ui-label);
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    opacity var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pl-song__toggle:not(:disabled):hover {
+    background: var(--ui-fill-2);
+  }
+}
+
+.pl-song__toggle:not(:disabled):active {
+  transform: scale(var(--ui-press-scale));
+}
+
+.pl-song__toggle:disabled {
+  opacity: 0.45;
+}
+
+
+/* How far the preview has played, as a thin ring drawn clockwise from the top of the button. */
+.pl-song__ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  rotate: -90deg;
+  fill: none;
+  pointer-events: none;
+}
+
+.pl-song__track {
+  stroke: transparent;
+}
+
+.pl-song__progress {
+  stroke: var(--ui-label-2);
+  stroke-width: 2;
+  stroke-linecap: round;
+  transition: opacity var(--ui-dur) ease;
+}
+
+.pl-song[data-phase='idle'] .pl-song__progress,
+.pl-song[data-phase='ended'] .pl-song__progress,
+.pl-song[data-phase='failed'] .pl-song__progress {
+  opacity: 0;
+}
+
+/* The three icons stay in place and cross-fade, so the change reads as one control changing state. */
+.pl-song__icon {
+  grid-area: 1 / 1;
+  fill: currentColor;
+  transition:
+    opacity 140ms cubic-bezier(0.2, 0, 0, 1),
+    transform 140ms cubic-bezier(0.2, 0, 0, 1),
+    filter 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* The triangle's visual centre sits left of its box. */
+.pl-song__play {
+  translate: 1px 0;
+}
+
+.pl-song__toggle:not([data-icon='pause']) .pl-song__pause,
+.pl-song__toggle:not([data-icon='play']) .pl-song__play,
+.pl-song__toggle:not([data-icon='again']) .pl-song__again {
+  opacity: 0;
+  transform: scale(0.25);
+  filter: blur(4px);
+}
+
+/* ------------------------------------------------------------ writer */
+
+/* The Song tray's content: the chosen song's player, the link field with its remove action, and one hint line. */
+.sd-chooser {
+  display: grid;
+  gap: 10px;
+  width: min(100%, 440px);
+  margin: 0 auto;
+}
+
+.sd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sd-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.sd-preview {
+  /* Concentric with the tray: its radius less its padding. */
+  border-radius: calc(var(--ui-radius-2xl) - 16px);
+  overflow: hidden;
+  background: var(--ui-fill);
+}
+
+.sd-preview iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+}
+
+.sd-preview--spotify iframe {
+  height: 80px;
+}
+
+.sd-preview--youtube iframe {
+  aspect-ratio: 16 / 9;
+}
+
+.sd-chooser .hint,
+.sd-chooser .error-line {
+  margin: 0;
+}
+
+.sd-chooser .error-line {
+  color: var(--ui-danger);
+}
+
+.sd-remove {
+  flex: none;
+}
+
+/* The search field, with its magnifier inside on the left and a small spinner on the right while a search runs. */
+.sd-search {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.sd-search .input {
+  flex: 1;
+  min-width: 0;
+  padding-left: 34px;
+  padding-right: 34px;
+}
+
+.sd-search__icon {
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  translate: 0 -50%;
+  color: var(--ui-label-3);
+  pointer-events: none;
+}
+
+.sd-search__spinner {
+  position: absolute;
+  top: 50%;
+  right: 11px;
+  width: 14px;
+  height: 14px;
+  margin-top: -7px;
+  border: 2px solid var(--ui-fill-3);
+  border-top-color: var(--ui-label-2);
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity var(--ui-dur-fast) ease;
+  pointer-events: none;
+}
+
+.sd-search[data-loading] .sd-search__spinner {
+  opacity: 1;
+  animation: sd-spin 700ms linear infinite;
+}
+
+@keyframes sd-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+/* Results: a short scrolling list inside the tray, so a long list never pushes the tray off a phone's screen. */
+.sd-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-height: min(272px, 38vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  transition: opacity var(--ui-dur-fast) ease;
+}
+
+.sd-results[hidden] {
+  display: none;
+}
+
+/* While a newer search is under way, the results already shown dim instead of vanishing. */
+.sd-results[data-stale] {
+  opacity: 0.55;
+}
+
+.sd-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 6px 8px 6px 6px;
+  /* Concentric with the 44px cover: its 10px radius plus the 6px padding. */
+  border-radius: 16px;
+  cursor: pointer;
+  transition: background-color var(--ui-dur-fast) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sd-result:hover {
+    background: var(--ui-fill);
+  }
+}
+
+.sd-result[data-active] {
+  background: var(--ui-fill-2);
+}
+
+.sd-result__check {
+  flex: none;
+  color: var(--ui-label);
+}
+
+.sd-song__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.sd-song__title,
+.sd-song__artist {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sd-song__title {
+  font-size: var(--ui-text-body);
+  font-weight: var(--ui-weight-medium);
+  color: var(--ui-label);
+}
+
+.sd-song__artist {
+  font-size: var(--ui-text-footnote);
+  color: var(--ui-label-2);
+}
+
+/* A cover with its play mark: dimmed under the mark when hovered or playing, so the mark reads over any art. */
+.sd-cover {
+  position: relative;
+  display: grid;
+  flex: none;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--ui-fill);
+  cursor: pointer;
+}
+
+.sd-cover img {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  outline: 1px solid rgb(0 0 0 / 0.1);
+  outline-offset: -1px;
+  border-radius: inherit;
+}
+
+[data-chrome='dark'] .sd-cover img {
+  outline-color: rgb(255 255 255 / 0.1);
+}
+
+.sd-cover__mark {
+  position: relative;
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+  background: rgb(0 0 0 / 0.32);
+  color: #ffffff;
+  opacity: 0;
+  transition: opacity var(--ui-dur-fast) ease;
+}
+
+/* On a touch screen there is no hover to reveal the mark, so it is always shown, lighter. */
+@media (hover: none) {
+  .sd-cover__mark {
+    opacity: 1;
+    background: rgb(0 0 0 / 0.22);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sd-cover:hover .sd-cover__mark,
+  .sd-chosen__play:focus-visible .sd-cover__mark {
+    opacity: 1;
+  }
+}
+
+.sd-cover[data-playing] .sd-cover__mark {
+  opacity: 1;
+  background: rgb(0 0 0 / 0.4);
+}
+
+.sd-cover__ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 34px;
+  height: 34px;
+  translate: -50% -50%;
+  rotate: -90deg;
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.sd-cover__icon {
+  grid-area: 1 / 1;
+  fill: currentColor;
+  transition:
+    opacity 140ms cubic-bezier(0.2, 0, 0, 1),
+    transform 140ms cubic-bezier(0.2, 0, 0, 1),
+    filter 140ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.sd-cover__play {
+  translate: 1px 0;
+}
+
+.sd-cover[data-playing] .sd-cover__play,
+.sd-cover:not([data-playing]) .sd-cover__pause {
+  opacity: 0;
+  transform: scale(0.25);
+  filter: blur(4px);
+}
+
+/* The chosen song: its cover is the play button, then its name, Apple's badge and a remove button. */
+.sd-chosen {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  /* Concentric with the 48px cover's 10px radius plus this 8px padding. */
+  border-radius: 18px;
+  background: var(--ui-fill);
+}
+
+.sd-chosen__play {
+  display: block;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  transition: transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+.sd-chosen__play:active {
+  transform: scale(var(--ui-press-scale));
+}
+
+.sd-chosen__remove {
+  flex: none;
+}
+
+.sd-badge {
+  display: block;
+  flex: none;
+  border-radius: 6px;
+}
+
+.sd-badge img {
+  display: block;
+  width: auto;
+  height: 30px;
+}
+
+.sd-result__badge {
+  display: block;
+  flex: none;
+  width: auto;
+  height: 30px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-mini,
+  .pl-mini[data-shown='false'] {
+    transform: none;
+  }
+
+  .pl-mini[data-playing] .pl-mini__level span {
+    animation: none;
+    transform: scaleY(0.7);
+  }
+
+  .pl-mini__icon,
+  .pl-song__icon {
+    transition-property: opacity;
+  }
+
+  .pl-song {
+    transition-property: opacity;
+  }
+
+  .sd-cover__icon {
+    transition-property: opacity;
+  }
+
+  .sd-cover[data-playing] .sd-cover__play,
+  .sd-cover:not([data-playing]) .sd-cover__pause {
+    transform: none;
+    filter: none;
+  }
+
+  .sd-chosen__play:active {
+    transform: none;
+  }
+
+  .sd-search[data-loading] .sd-search__spinner {
+    animation-duration: 1400ms;
+  }
+
+  .pl-song__toggle:not([data-icon='pause']) .pl-song__pause,
+  .pl-song__toggle:not([data-icon='play']) .pl-song__play,
+  .pl-song__toggle:not([data-icon='again']) .pl-song__again {
+    transform: none;
+    filter: none;
+  }
+
+  .pl-mini__toggle[data-sounding='true'] .pl-mini__play,
+  .pl-mini__toggle[data-sounding='false'] .pl-mini__pause {
+    transform: none;
+    filter: none;
+  }
+}

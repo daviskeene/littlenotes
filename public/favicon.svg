@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <mask id="back">
+      <rect width="64" height="64" fill="#fff"/>
+      <rect x="18.500" y="14.500" width="41" height="45" rx="11.500" fill="#000"/>
+    </mask>
+    <mask id="front">
+      <rect width="64" height="64" fill="#fff"/>
+      <path d="M32 46V28.500L46 45.500V28" fill="none" stroke="#000" stroke-width="4.600" stroke-linecap="round" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#f7f6f3"/>
+  <g transform="translate(8.700 9.300) scale(0.720)" fill="#1a1816">
+    <rect x="7" y="6" width="34" height="38" rx="9" mask="url(#back)"/>
+    <rect x="22" y="18" width="34" height="38" rx="9" mask="url(#front)"/>
+  </g>
+</svg>

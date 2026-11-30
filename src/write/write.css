@@ -1,0 +1,415 @@
+/* =========================================================================
+   Writing view
+
+   The note fills the window in its theme, and the chrome floats over it in
+   the translucent material: back at the top left, Preview and Send at the
+   top right, the tool dock and its tray at the bottom, and one status line.
+   ========================================================================= */
+
+/* The page clears the bars above and the dock below, and grows by an open tray's height. */
+.write-page {
+  padding-top: calc(84px + env(safe-area-inset-top));
+  padding-bottom: calc(var(--ui-dock-bottom) + var(--ui-dock-height) + 56px + var(--write-tray-h, 0px));
+  transition: padding-bottom var(--ui-dur) var(--ui-ease-out);
+}
+
+/* ------------------------------------------------------------ top bars */
+
+/* The bars hold a single row; a lone button sits in a round pill of its own. */
+.write-back {
+  padding: 2px;
+}
+
+.write-actions {
+  gap: 4px;
+}
+
+.write-status {
+  padding: 0 6px 0 10px;
+  font-size: var(--ui-text-footnote);
+  letter-spacing: var(--ui-track-caption);
+  color: var(--ui-label-2);
+  white-space: nowrap;
+}
+
+/* -------------------------------------------------------------- sheet */
+
+.write-sheet {
+  transition: outline-color var(--ui-dur) var(--ui-ease-out);
+  outline: 2px solid transparent;
+  outline-offset: 6px;
+}
+
+/* Photos dragged over the sheet: an outline in the chrome's accent, the same on every surface, bare ones included. */
+.write-sheet.is-drop-target {
+  outline-color: var(--ui-accent);
+}
+
+.write-column {
+  position: relative;
+}
+
+/* ---------------------------------------------------- selection bar */
+
+.ws-bubble {
+  max-width: 100%;
+}
+
+.ws-bubble__group {
+  display: flex;
+  gap: 2px;
+}
+
+/* ------------------------------------------------------------- trays */
+
+.write-tray {
+  min-width: 0;
+}
+
+/*
+ * Above the note's dock the tray is a second card under the note's sheet, so
+ * it takes the sheet's width, and on themes that draw a sheet, its corners.
+ * (Narrow screens show the tray as a bottom sheet instead; see ui.css.)
+ */
+#write-tray {
+  --write-tray-radius: var(--ui-radius-2xl);
+}
+
+@media (min-width: 641px) {
+  #write-tray.ui-tray--fixed:not(.ui-tray--fit) {
+    right: 0;
+    left: 0;
+    width: min(calc(var(--note-measure, 600px) + 2 * var(--note-pad-inline, 72px)), calc(100vw - 40px));
+    margin-inline: auto;
+    border-radius: var(--write-tray-radius);
+  }
+
+  .theme-scope:not([data-surface='bare']) #write-tray {
+    --write-tray-radius: var(--note-surface-radius);
+  }
+}
+
+/* Themes: a row of live miniatures that scrolls sideways when the tray is narrower than the set. */
+.tray-themes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 84px;
+  gap: 12px;
+  justify-content: safe center;
+  overflow-x: auto;
+  margin: -4px -16px;
+  padding: 4px 16px;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 16px;
+  scrollbar-width: none;
+}
+
+.tray-themes::-webkit-scrollbar {
+  display: none;
+}
+
+.tray-theme {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-label-2);
+  scroll-snap-align: start;
+  transition: transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+.tray-theme .swatch {
+  transition: box-shadow var(--ui-dur-fast) ease;
+}
+
+/* The chosen theme is ringed in the chrome's label colour, set off from the swatch by a gap of the tray. */
+.tray-theme[aria-checked='true'] .swatch {
+  box-shadow: 0 0 0 2px var(--ui-material-solid), 0 0 0 3.5px var(--ui-label);
+}
+
+.tray-theme:active {
+  transform: scale(var(--ui-press-scale));
+}
+
+.tray-theme:focus-visible {
+  outline-offset: 4px;
+  border-radius: 14px;
+}
+
+.tray-theme__name {
+  display: block;
+  margin-top: 8px;
+  font-size: var(--ui-text-caption);
+  font-weight: var(--ui-weight-medium);
+  letter-spacing: var(--ui-track-caption);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tray-theme[aria-checked='true'] .tray-theme__name {
+  color: var(--ui-label);
+  font-weight: var(--ui-weight-semibold);
+}
+
+/* Text: each option is set in the style it applies, in the note's own faces, on the chrome's colours. */
+.tray-text {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.tray-text__option {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  height: 64px;
+  padding: 0 8px;
+  border: 0;
+  /* Concentric with the tray: its radius less its padding. */
+  border-radius: calc(var(--write-tray-radius, var(--ui-radius-2xl)) - 16px);
+  background: var(--ui-fill);
+  color: var(--ui-label-2);
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+/* The current style sits on a raised thumb, as a segmented control's choice does. */
+.tray-text__option[aria-checked='true'] {
+  background: var(--ui-thumb);
+  color: var(--ui-label);
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.14);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tray-text__option[aria-checked='false']:hover {
+    background: var(--ui-fill-2);
+    color: var(--ui-label);
+  }
+}
+
+.tray-text__option:active {
+  transform: scale(var(--ui-press-scale));
+}
+
+.tray-text__option:focus-visible {
+  outline-offset: 2px;
+}
+
+.tray-text__sample {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--note-font-body);
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.tray-text__option[data-style='title'] .tray-text__sample,
+.tray-text__option[data-style='heading'] .tray-text__sample {
+  font-family: var(--note-font-display);
+  font-weight: var(--note-title-weight);
+  font-synthesis: none;
+  font-variation-settings: var(--note-title-variation);
+  letter-spacing: calc(var(--note-title-tracking) * 0.6);
+}
+
+.tray-text__option[data-style='title'] .tray-text__sample {
+  font-size: 22px;
+}
+
+.tray-text__option[data-style='heading'] .tray-text__sample {
+  font-size: 17px;
+}
+
+/* A quote's bar and a list's bullet, drawn as the note draws them. */
+.tray-text__option[data-style='quote'] .tray-text__sample {
+  padding-left: 9px;
+  box-shadow: inset 2px 0 0 currentColor;
+  font-style: italic;
+}
+
+.tray-text__option[data-style='list'] .tray-text__sample::before {
+  content: '•';
+  margin-right: 6px;
+  opacity: 0.6;
+}
+
+/* Photo: one action and the line that says where else photos can come from. */
+.tray-photo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 16px;
+  padding: 4px 0;
+}
+
+.tray-photo__hint {
+  margin: 0;
+  font-size: var(--ui-text-footnote);
+  color: var(--ui-label-2);
+  text-wrap: pretty;
+}
+
+/* Stickers: the set on a grid of equal cells, each drawing centred and held to the cell. */
+.tray-stickers {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.tray-sticker {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 12px;
+  border: 0;
+  border-radius: calc(var(--ui-radius-2xl) - 16px);
+  background: transparent;
+  color: var(--ui-label);
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tray-sticker:hover {
+    background: var(--ui-fill);
+  }
+}
+
+.tray-sticker:active {
+  transform: scale(var(--ui-press-scale));
+}
+
+.tray-sticker:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Held to most of the cell's height too, so a tall mark sits at the size of its neighbours. */
+.tray-sticker__art {
+  display: block;
+  width: 100%;
+  height: 74%;
+  overflow: visible;
+}
+
+/* In the tray, marks draw in the chrome's label colour; on the note they take the note's ink or accent. */
+.tray-sticker__art[data-kind='object'] {
+  filter: drop-shadow(0 0.5px 0.5px rgb(0 0 0 / 0.18)) drop-shadow(0 3px 5px rgb(0 0 0 / 0.12));
+}
+
+/* ------------------------------------------------------- status line */
+
+/*
+ * One quiet line for notices such as a photo that is too large. It sits at
+ * the top, between the bars, so it never covers the dock or an open tray.
+ */
+.write-notice {
+  position: fixed;
+  z-index: 60;
+  top: calc(16px + env(safe-area-inset-top));
+  left: 50%;
+  width: max-content;
+  max-width: min(480px, calc(100vw - 340px));
+  margin: 0;
+  padding: 9px 16px;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-material-thick);
+  -webkit-backdrop-filter: var(--ui-material-filter);
+  backdrop-filter: var(--ui-material-filter);
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-2);
+  font-size: var(--ui-text-footnote);
+  line-height: 1.45;
+  color: var(--ui-label);
+  text-wrap: pretty;
+  pointer-events: none;
+  translate: -50% 0;
+  transition:
+    opacity var(--ui-dur) var(--ui-ease-out),
+    translate var(--ui-dur) var(--ui-ease-out);
+}
+
+.write-notice:empty {
+  opacity: 0;
+  translate: -50% -6px;
+  transition-duration: var(--ui-dur-exit);
+}
+
+/* ------------------------------------------------------- responsive */
+
+@media (max-width: 640px) {
+  /* A selected sticker at the column's edge reaches past the screen with its handles; that must not scroll the page sideways. */
+  .write-page {
+    overflow-x: clip;
+    padding-top: calc(68px + env(safe-area-inset-top));
+    padding-bottom: calc(8px + env(safe-area-inset-bottom) + var(--ui-dock-height) + 40px + var(--write-tray-h, 0px));
+  }
+
+  /* Below the bars on a phone, where there is no room between them. */
+  .write-notice {
+    top: calc(68px + env(safe-area-inset-top));
+    max-width: calc(100vw - 32px);
+  }
+
+  /* No room beside the buttons on a phone, so the status hangs just below the bar, right-aligned under Send. */
+  .write-status {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 10px;
+    padding: 0;
+    font-size: var(--ui-text-caption);
+    text-shadow: 0 0 8px var(--ui-material-solid);
+  }
+
+  .tray-text {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .tray-text__option {
+    height: 56px;
+  }
+
+  .tray-stickers {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .tray-sticker {
+    padding: 10px;
+  }
+
+  .tray-photo {
+    flex-direction: column;
+    text-align: center;
+  }
+}
+
+@media (pointer: coarse) {
+  .ws-bubble__btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .tray-text__option {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .write-page {
+    transition: none;
+  }
+
+  .write-notice:empty {
+    translate: -50% 0;
+  }
+
+  .ws-bubble,
+  .ws-bubble[data-placement='below'] {
+    transform: none;
+  }
+}

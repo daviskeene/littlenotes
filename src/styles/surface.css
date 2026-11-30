@@ -1,0 +1,350 @@
+/* =========================================================================
+   Writing surface
+
+   Typography for a note on the sheet, shared by the editor and the reader:
+   the title, the body's rich text, and the bar that floats over a selection.
+   Faces, sizes and colours all come from the theme's `--note-*` properties.
+   ========================================================================= */
+
+/*
+ * The title is set tight (a line height near 1), so its descenders, tall
+ * ascenders and overhanging strokes reach outside its line box, and the box
+ * clips whatever leaves it (it is a text field while writing, which must not
+ * scroll). The padding gives those strokes room on every side, and equal
+ * negative margins keep the text exactly where it would sit without it.
+ */
+.ws-title {
+  --ws-title-room-top: 0.14em;
+  --ws-title-room-bottom: 0.26em;
+  --ws-title-room-side: 0.1em;
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% + 2 * var(--ws-title-room-side));
+  margin: calc(-1 * var(--ws-title-room-top)) calc(-1 * var(--ws-title-room-side))
+    calc(0.55em - var(--ws-title-room-bottom));
+  padding: var(--ws-title-room-top) var(--ws-title-room-side) var(--ws-title-room-bottom);
+  border: 0;
+  background: transparent;
+  resize: none;
+  overflow: hidden;
+  font-family: var(--note-font-display);
+  /* Full size from a laptop up, easing down to about two thirds on a phone. */
+  font-size: min(var(--note-title-size), calc(var(--note-title-size) * 0.42 + 4.2vw));
+  font-weight: var(--note-title-weight);
+  font-synthesis: none;
+  font-variation-settings: var(--note-title-variation);
+  font-optical-sizing: auto;
+  line-height: var(--note-title-leading);
+  letter-spacing: var(--note-title-tracking);
+  color: var(--note-title-ink);
+  text-wrap: balance;
+}
+
+.ws-title::placeholder {
+  color: var(--note-ink-soft);
+  opacity: 1;
+}
+
+.ws-title:focus-visible,
+.ws-body:focus-visible {
+  outline: none;
+}
+
+.ws-chrome {
+  transition: opacity var(--ui-dur) var(--ui-ease-out);
+}
+
+.ws-chrome--quiet {
+  opacity: 0.3;
+  transition-duration: var(--ui-dur-ambient);
+}
+
+.ws-body {
+  min-height: 40vh;
+  font-family: var(--note-font-body);
+  font-size: var(--note-body-size);
+  font-optical-sizing: auto;
+  line-height: var(--note-body-leading);
+  letter-spacing: 0;
+  color: var(--note-ink);
+  caret-color: var(--note-accent);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+
+/* Rich text: one vertical rhythm, with headings set off by the space above them. */
+
+.ws-body > * {
+  margin: 0;
+}
+
+.ws-body > * + * {
+  margin-top: 1em;
+}
+
+.ws-body h1,
+.ws-body h2 {
+  font-family: var(--note-font-display);
+  font-weight: var(--note-title-weight);
+  font-synthesis: none;
+  font-variation-settings: var(--note-title-variation);
+  letter-spacing: calc(var(--note-title-tracking) * 0.6);
+  color: var(--note-title-ink);
+  text-wrap: balance;
+}
+
+/* Bold, italic or linked words in a heading keep its variation instead of the chrome's roundness. */
+.ws-body :is(h1, h2) * {
+  font-variation-settings: inherit;
+}
+
+/*
+ * A heading is already set at the display face's own weight, and some
+ * display faces come in that one weight only, so bold inside it keeps the
+ * heading's weight rather than asking for a lighter or synthesised one.
+ */
+.ws-body :is(h1, h2) strong {
+  font-weight: inherit;
+}
+
+.ws-body h1 {
+  font-size: 1.6em;
+  line-height: 1.15;
+}
+
+.ws-body h2 {
+  font-size: 1.28em;
+  line-height: 1.25;
+}
+
+.ws-body h3 {
+  font-size: 1em;
+  line-height: 1.5;
+  font-weight: var(--note-body-strong);
+}
+
+.ws-body > * + h1,
+.ws-body > * + h2 {
+  margin-top: 1.5em;
+}
+
+.ws-body > * + h3 {
+  margin-top: 1.6em;
+}
+
+.ws-body > h1 + *,
+.ws-body > h2 + * {
+  margin-top: 0.55em;
+}
+
+.ws-body > h3 + * {
+  margin-top: 0.3em;
+}
+
+.ws-body strong {
+  font-weight: var(--note-body-strong);
+}
+
+.ws-body u {
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.17em;
+}
+
+.ws-body s {
+  text-decoration-color: var(--note-ink-soft);
+}
+
+.ws-body a {
+  color: var(--note-link);
+  text-decoration: underline;
+  text-decoration-color: var(--note-link-line);
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.17em;
+  cursor: pointer;
+  transition: text-decoration-color var(--ui-dur-fast) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ws-body a:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* Stands in for the selection while the keyboard is in the link's address field. */
+.ws-link-target {
+  background: var(--note-selection);
+}
+
+.ws-body code {
+  padding: 0.1em 0.32em;
+  border-radius: 5px;
+  background: var(--note-chip);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 0.84em;
+  letter-spacing: 0;
+}
+
+.ws-body blockquote {
+  padding-left: 1.05em;
+  border-left: 2px solid var(--note-rule);
+}
+
+.ws-body blockquote > * {
+  margin: 0;
+}
+
+.ws-body blockquote > * + * {
+  margin-top: 0.6em;
+}
+
+.ws-body ul,
+.ws-body ol {
+  padding-left: 1.3em;
+}
+
+.ws-body li > * {
+  margin: 0;
+}
+
+.ws-body li + li,
+.ws-body li > * + * {
+  margin-top: 0.3em;
+}
+
+.ws-body li::marker {
+  color: var(--note-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.ws-body hr {
+  height: 0;
+  margin: 2em 0;
+  border: 0;
+  border-top: 1px solid var(--note-rule);
+}
+
+.ws-body hr.ProseMirror-selectednode {
+  border-top-color: var(--note-accent);
+}
+
+.ws-body .is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--note-ink-soft);
+  pointer-events: none;
+}
+
+/* The bar that floats over a selected span, positioned by the surface: chrome material, not the note's ink. */
+
+.ws-bubble {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  background: var(--ui-material-thick);
+  -webkit-backdrop-filter: var(--ui-material-filter);
+  backdrop-filter: var(--ui-material-filter);
+  border-radius: var(--ui-radius-md);
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-2);
+  color: var(--ui-label-2);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-subhead);
+  letter-spacing: var(--ui-track-body);
+  line-height: 1.4;
+  cursor: default;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(4px) scale(0.97);
+  transform-origin: 50% 100%;
+  transition:
+    opacity var(--ui-dur-fast) var(--ui-ease-out),
+    transform var(--ui-dur-fast) var(--ui-ease-out),
+    visibility 0s linear var(--ui-dur-fast);
+}
+
+.ws-bubble[data-placement='below'] {
+  transform: translateY(-4px) scale(0.97);
+  transform-origin: 50% 0;
+}
+
+.ws-bubble.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.ws-bubble__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  /* Concentric with the bar: its radius less its padding. */
+  border-radius: calc(var(--ui-radius-md) - 4px);
+  background: transparent;
+  color: var(--ui-label-2);
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .ws-bubble__btn:hover {
+    background: var(--ui-fill);
+    color: var(--ui-label);
+  }
+}
+
+.ws-bubble__btn:active {
+  transform: scale(var(--ui-press-scale));
+}
+
+.ws-bubble__btn.is-active {
+  background: var(--ui-tint);
+  color: var(--ui-on-tint);
+}
+
+.ws-bubble__btn:focus-visible {
+  outline-offset: -2px;
+}
+
+.ws-bubble__field {
+  width: 236px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-label);
+}
+
+.ws-bubble__field:focus-visible {
+  outline: none;
+}
+
+.ws-bubble__field::placeholder {
+  color: var(--ui-label-3);
+}
+
+.ws-bubble__field.is-invalid {
+  color: var(--ui-danger);
+}
+
+/* A phone's narrow column keeps a comfortable line length with slightly smaller body text. */
+@media (max-width: 640px) {
+  .ws-body {
+    font-size: calc(var(--note-body-size) - 1px);
+  }
+}

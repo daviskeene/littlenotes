@@ -1,0 +1,667 @@
+/* =========================================================================
+   Reader
+
+   The friend's page. A sent note arrives closed: a small piece of the note's
+   own surface, centred on its backdrop, naming who sent it and when, with
+   one way in. Opening it blooms the note's accent outward from the press
+   and settles the full sheet into place (see opening.ts). A note that is
+   missing, failed or still loading has no theme yet, so it is shown on a
+   neutral ground in the chrome.
+   ========================================================================= */
+
+/* ------------------------------------------------------------ closed */
+
+.rd-closed {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: calc(24px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+    calc(10vh + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+}
+
+/* While it leaves, the closed note is held where it was, over the open note settling in beneath it. */
+.rd-closed[data-leaving] {
+  position: fixed;
+  z-index: 10;
+  right: 0;
+  left: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.rd-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 380px);
+  padding: 44px 28px 34px;
+  background: var(--note-surface);
+  border-radius: var(--note-surface-radius);
+  box-shadow: var(--note-surface-shadow);
+  text-align: center;
+}
+
+/* With photos tucked in, they rise above the card's top edge, so the card starts lower to make room. */
+.rd-card[data-photos] {
+  margin-top: 64px;
+  padding-top: 0;
+}
+
+/* Text set straight on the backdrop needs no margins of its own. */
+.theme-scope[data-surface='bare'] .rd-card {
+  padding-inline: 0;
+}
+
+.theme-scope[data-surface='bare'] .rd-card[data-photos] {
+  margin-top: 0;
+}
+
+.rd-card__from {
+  margin: 0;
+  max-width: 14ch;
+  font-family: var(--note-font-display);
+  font-size: clamp(28px, 7.6vw, 36px);
+  font-weight: var(--note-title-weight);
+  font-synthesis: none;
+  font-variation-settings: var(--note-title-variation);
+  font-optical-sizing: auto;
+  line-height: 1.08;
+  letter-spacing: var(--note-title-tracking);
+  color: var(--note-title-ink);
+  text-wrap: balance;
+}
+
+.rd-card__date {
+  margin: 10px 0 0;
+  font-size: var(--ui-text-subhead);
+  letter-spacing: 0;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--note-ink) 70%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+.rd-card__action {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-top: 30px;
+}
+
+/* The card's parts arrive one after another, once its typefaces are ready. */
+.rd-card > * {
+  animation: rd-rise 420ms var(--ui-ease-out) backwards;
+}
+
+.rd-card > :nth-child(2) {
+  animation-delay: 50ms;
+}
+
+.rd-card > :nth-child(3) {
+  animation-delay: 90ms;
+}
+
+.rd-card > :nth-child(4) {
+  animation-delay: 120ms;
+}
+
+.rd-card[data-still] > * {
+  animation: none;
+}
+
+@keyframes rd-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* The photos tucked into the closed note, fanned like prints and blurred past reading. */
+.rd-hint {
+  position: relative;
+  width: 100%;
+  height: 132px;
+  margin: -64px 0 22px;
+}
+
+.theme-scope[data-surface='bare'] .rd-hint {
+  margin-top: 0;
+}
+
+.rd-hint__photo {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 84px;
+  margin-left: -42px;
+  padding: calc(var(--note-print-pad) * 0.55) calc(var(--note-print-pad) * 0.55) calc(var(--note-print-pad) * 1.4);
+  border-radius: min(var(--note-print-radius), 10px);
+  background: var(--note-print);
+  box-shadow: var(--note-print-shadow);
+  transform: translateX(var(--x)) rotate(var(--turn));
+}
+
+.rd-hint__clip {
+  display: block;
+  aspect-ratio: var(--ratio);
+  overflow: hidden;
+  border-radius: max(0px, min(var(--note-print-radius), 10px) - 2px);
+  background: var(--note-chip);
+}
+
+.rd-hint__clip img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* At this size a 9px blur leaves only colour and light: no face, word or shape can be made out. */
+  filter: blur(9px) saturate(1.15);
+  transform: scale(1.3);
+  opacity: 0;
+  transition: opacity 300ms var(--ui-ease-out);
+}
+
+.rd-hint__clip img[data-loaded] {
+  opacity: 1;
+}
+
+/* The one way in, in the note's own accent, and round like the app's other primary actions. */
+.rd-open {
+  --ui-rond: var(--ui-rond-round);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 156px;
+  height: 50px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: var(--note-accent);
+  color: var(--note-on-accent);
+  font-size: 16px;
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: var(--ui-track-body);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 10px 24px -12px color-mix(in srgb, var(--note-accent) 70%, black);
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rd-open:hover {
+    background: color-mix(in srgb, var(--note-accent), black 10%);
+  }
+}
+
+.rd-open:active {
+  transform: scale(var(--ui-press-scale));
+}
+
+.rd-open:focus-visible,
+.rd-lock__go:focus-visible {
+  outline: 2px solid var(--note-accent);
+  outline-offset: 3px;
+}
+
+/* ------------------------------------------------------------ passcode */
+
+.rd-lock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 300px);
+}
+
+.rd-lock__field {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 52px;
+  padding: 0 6px 0 0;
+  border-radius: var(--ui-radius-pill);
+  background: var(--note-chip);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--note-ink) 10%, transparent);
+  transition: box-shadow var(--ui-dur-fast) ease;
+}
+
+.rd-lock__field:focus-within {
+  box-shadow: inset 0 0 0 2px var(--note-accent);
+}
+
+.rd-lock__field[data-invalid] {
+  box-shadow: inset 0 0 0 1.5px var(--ui-danger);
+}
+
+.rd-lock__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 4px 0 22px;
+  border: 0;
+  background: transparent;
+  color: var(--note-ink);
+  /* 17px also keeps iOS from zooming the page when the field takes focus. */
+  font-size: 17px;
+  letter-spacing: 0.02em;
+}
+
+.rd-lock__input::placeholder {
+  color: color-mix(in srgb, var(--note-ink) 50%, transparent);
+  letter-spacing: var(--ui-track-body);
+}
+
+.rd-lock__input:focus-visible {
+  outline: none;
+}
+
+.rd-lock__go {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--note-accent);
+  color: var(--note-on-accent);
+  transition:
+    opacity var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+@media (pointer: coarse) {
+  .rd-lock__go::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+  }
+}
+
+.rd-lock__go:active:not(:disabled) {
+  transform: scale(var(--ui-press-scale));
+}
+
+.rd-lock__go:disabled {
+  opacity: 0.4;
+}
+
+.rd-lock__go[aria-busy='true'] {
+  cursor: progress;
+  animation: rd-pulse 900ms ease-in-out infinite alternate;
+}
+
+@keyframes rd-pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+
+.rd-lock__note {
+  max-width: 34ch;
+  margin: 12px 0 0;
+  font-size: var(--ui-text-footnote);
+  letter-spacing: 0;
+  line-height: 1.45;
+  color: color-mix(in srgb, var(--note-ink) 70%, transparent);
+  text-wrap: pretty;
+}
+
+.rd-lock__note--error {
+  color: var(--ui-danger);
+}
+
+/* The error line's row, closed while nothing is wrong and eased open when something is. */
+.rd-lock__error {
+  display: grid;
+  grid-template-rows: 0fr;
+  justify-items: center;
+  transition: grid-template-rows 240ms var(--ui-ease-out);
+}
+
+.rd-lock__error[data-shown] {
+  grid-template-rows: 1fr;
+}
+
+.rd-lock__error-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rd-lock__error {
+    transition: none;
+  }
+}
+
+/* ------------------------------------------------------------ opening */
+
+.rd-bloom-host {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.rd-bloom {
+  position: absolute;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--note-accent) 46%, transparent),
+    color-mix(in srgb, var(--note-accent) 22%, transparent) 55%,
+    transparent
+  );
+  opacity: 0;
+}
+
+/* ------------------------------------------------------------ open */
+
+.rd-note.page {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.rd-sheet {
+  margin-top: 0;
+}
+
+.rd-sheet:focus {
+  outline: none;
+}
+
+/*
+ * The colophon: one small line saying the note was written with Notes, in
+ * the interface's face so it never reads as part of the letter. It is the
+ * last child of the page's column and takes whatever height the note leaves,
+ * so it rests at the bottom of the window under a short note and comes after
+ * a long one. It sits on the backdrop where the backdrop's gradient ends, in
+ * the ink that reads on that colour. A second sentence (the song's credit)
+ * follows on the same line where there is room, about 410px, and on a tight
+ * second line on narrower screens.
+ */
+.rd-colophon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  flex: 1 0 auto;
+  margin: 0;
+  padding-top: 28px;
+  font-family: var(--ui-font);
+  font-size: 12px;
+  letter-spacing: var(--ui-track-caption);
+  line-height: 1.4;
+  text-align: center;
+  color: var(--note-on-backdrop-soft);
+}
+
+/* The name is a link, in the line's own ink at full strength, underlined. */
+.rd-colophon a {
+  border-radius: 3px;
+  color: var(--note-on-backdrop);
+  font-weight: var(--ui-weight-medium);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.18em;
+  transition: text-decoration-color var(--ui-dur-fast) var(--ui-ease-out);
+}
+
+.rd-colophon a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rd-colophon a:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+.rd-colophon a[aria-disabled] {
+  cursor: default;
+}
+
+/*
+ * The dock of a note whose song is an Apple preview: its player, fixed
+ * above the bottom of the window by the height of the colophon and a gap, so
+ * that at the end of the page the line comes to rest directly under it like
+ * the small print under a composer.
+ */
+.rd-dock {
+  position: fixed;
+  z-index: 40;
+  right: 0;
+  bottom: calc(12px + 17px + 8px + env(safe-area-inset-bottom));
+  left: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 12px;
+  pointer-events: none;
+}
+
+.rd-dock > * {
+  pointer-events: auto;
+}
+
+.rd-colophon__dot {
+  white-space: pre;
+}
+
+@media (max-width: 459px) {
+  .rd-colophon {
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    line-height: 1.35;
+  }
+
+  .rd-colophon__dot {
+    display: none;
+  }
+
+  /* The line with a song's credit is two rows tall here. */
+  .rd-dock {
+    bottom: calc(12px + 33px + 8px + env(safe-area-inset-bottom));
+  }
+}
+
+/* The open note's page ends at the colophon, a little above the window's edge. */
+.rd-note.page {
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+}
+
+/* Under a player, the line keeps the note's last words clear of it: the player's 52px and the gap beneath. */
+.rd:has(.rd-dock) .rd-colophon {
+  padding-top: calc(28px + 52px + 8px);
+}
+
+@media (max-width: 640px) {
+  .rd-note.page {
+    padding-top: calc(8px + env(safe-area-inset-top));
+    padding-right: calc(8px + env(safe-area-inset-right));
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    padding-left: calc(8px + env(safe-area-inset-left));
+  }
+}
+
+/* Under a finger the link answers to a taller target without moving the text. */
+@media (pointer: coarse) {
+  .rd-colophon a {
+    display: inline-block;
+    padding: 8px 4px;
+    margin: -8px -4px;
+  }
+}
+
+/* ------------------------------------------------------------ neutral states */
+
+.rd-neutral {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(12vh + env(safe-area-inset-bottom));
+  background: var(--ui-material-solid);
+}
+
+.rd-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 380px);
+  padding: 28px 28px 24px;
+  border-radius: var(--ui-radius-xl);
+  background: var(--ui-surface);
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-2);
+  text-align: center;
+  animation: rd-rise 320ms var(--ui-ease-out) backwards;
+}
+
+.rd-panel__message {
+  margin: 0;
+  max-width: 34ch;
+  font-size: var(--ui-text-body);
+  line-height: 1.5;
+  color: var(--ui-label-2);
+  text-wrap: pretty;
+}
+
+.rd-panel__actions .btn {
+  text-decoration: none;
+}
+
+.rd-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.rd-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--ui-fill-2);
+  border-top-color: var(--ui-label-3);
+  animation:
+    rd-fade 300ms var(--ui-ease-out) backwards,
+    rd-spin 800ms linear infinite;
+}
+
+@keyframes rd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes rd-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------ older notes */
+
+.rd-banner {
+  display: block;
+  width: fit-content;
+  max-width: min(100%, 52ch);
+  margin: 0 auto 20px;
+  padding: 10px 18px;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-material);
+  -webkit-backdrop-filter: var(--ui-material-filter);
+  backdrop-filter: var(--ui-material-filter);
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-1);
+  font-size: var(--ui-text-footnote);
+  line-height: 1.45;
+  color: var(--ui-label-2);
+  text-align: center;
+  text-wrap: pretty;
+}
+
+@media (max-width: 640px) {
+  .rd-banner {
+    margin: calc(8px + env(safe-area-inset-top)) auto 12px;
+  }
+}
+
+/* ------------------------------------------------------------ thumbnail */
+
+/* A phone's screen drawn at full size and scaled down from its top-left corner to the box's width. */
+.rd-thumb {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-1);
+  background: var(--ui-fill);
+  pointer-events: none;
+  user-select: none;
+}
+
+.rd-thumb .rd-thumb__screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.rd-thumb .rd-closed {
+  height: 100%;
+  min-height: 0;
+  padding: 24px 16px 72px;
+}
+
+/* ------------------------------------------------------------ writer's preview */
+
+/* The preview covers the window and scrolls on its own, since the page behind it is held still. */
+.rd-preview {
+  position: fixed;
+  z-index: 75;
+  inset: 0;
+  overflow-x: clip;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rd-preview__frame:focus {
+  outline: none;
+}
+
+/*
+ * The way back to the editor floats where the editor's own back button does,
+ * so the bottom of the preview holds only what the friend will see there. On
+ * a phone the open note starts below it.
+ */
+.rd-preview__back {
+  padding: 2px;
+}
+
+@media (max-width: 640px) {
+  .rd-preview__frame .rd-note.page {
+    padding-top: calc(68px + env(safe-area-inset-top));
+  }
+}
+
+/* ------------------------------------------------------------ reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .rd-card > *,
+  .rd-panel {
+    animation-name: rd-fade;
+  }
+
+  .rd-spinner {
+    animation:
+      rd-fade 300ms ease backwards,
+      rd-pulse 1200ms ease-in-out infinite alternate;
+  }
+}

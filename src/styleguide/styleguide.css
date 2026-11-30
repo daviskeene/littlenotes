@@ -1,0 +1,330 @@
+/* =========================================================================
+   Styleguide (development builds only)
+   ========================================================================= */
+
+.sg {
+  min-height: 100dvh;
+  padding: 48px 40px 96px;
+  background: #ececf0;
+  color: var(--ui-label);
+}
+
+.sg-header {
+  max-width: 1260px;
+  margin: 0 auto 32px;
+}
+
+.sg-header h1 {
+  margin: 0 0 12px;
+  font-family: var(--ui-font-display);
+  font-size: var(--ui-text-large);
+  font-weight: var(--ui-weight-bold);
+  letter-spacing: var(--ui-track-large);
+}
+
+.sg-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.sg-nav a {
+  padding: 6px 12px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-fill);
+  color: var(--ui-label);
+  font-size: var(--ui-text-subhead);
+  font-weight: var(--ui-weight-medium);
+  text-decoration: none;
+}
+
+.sg-themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 605px);
+  justify-content: center;
+  gap: 40px 36px;
+  max-width: 1260px;
+  margin: 0 auto;
+}
+
+.sg-theme {
+  margin: 0;
+}
+
+.sg-theme__frame {
+  display: block;
+  width: 605px;
+  height: 756px;
+  overflow: hidden;
+  border-radius: 14px;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.14), 0 12px 32px -16px rgb(0 0 0 / 0.35);
+}
+
+/* Each theme is laid out at a laptop's width and shown at 42%, tall enough to show the whole sample note. */
+.sg-theme__scope {
+  width: 1440px;
+  height: 1800px;
+  zoom: 0.42;
+}
+
+.sg-theme figcaption {
+  margin-top: 12px;
+  font-size: var(--ui-text-subhead);
+  color: var(--ui-label-2);
+}
+
+.sg-theme figcaption strong {
+  margin-right: 6px;
+  color: var(--ui-label);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.sg-chrome {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(600px, 1fr));
+  gap: 36px;
+  max-width: 1260px;
+  margin: 56px auto 0;
+}
+
+.sg-board.theme-scope--frame {
+  border-radius: 20px;
+  box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.14);
+}
+
+.sg-board__inner {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 40px 32px;
+}
+
+.theme-scope--page .sg-board__inner {
+  padding-top: 64px;
+}
+
+.sg-row,
+.sg-states {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.sg-states + .sg-states {
+  margin-top: 18px;
+}
+
+.sg-states--fields .input {
+  width: 220px;
+}
+
+.sg-panel {
+  padding: 20px;
+  border-radius: var(--ui-radius-2xl);
+}
+
+/* Static stand-ins for the hover and keyboard-focus states, which cannot be shown without a pointer or a key. */
+.sg-hover.ui-icon-button,
+.sg-hover.btn-quiet,
+.sg-hover.btn-secondary {
+  background: var(--ui-fill);
+  color: var(--ui-label);
+}
+
+.sg-hover.btn-primary {
+  background: var(--ui-tint-hover);
+}
+
+.sg-focus {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+.sg-dock-demo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.sg-dock-demo .ui-tray {
+  width: 100%;
+}
+
+.sg-picker {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  margin: -4px;
+  padding: 4px;
+}
+
+.sg-picker__option {
+  flex: none;
+  width: 84px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-label-2);
+  scroll-snap-align: start;
+  transition: transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+.sg-picker__option .swatch {
+  transition: box-shadow var(--ui-dur-fast) ease;
+}
+
+.sg-picker__option[aria-checked='true'] .swatch {
+  box-shadow: 0 0 0 2px var(--ui-surface), 0 0 0 4px var(--ui-label);
+}
+
+.sg-picker__option:active {
+  transform: scale(var(--ui-press-scale));
+}
+
+.sg-picker__option:focus-visible {
+  outline-offset: 4px;
+  border-radius: 14px;
+}
+
+.sg-picker__name {
+  display: block;
+  margin-top: 8px;
+  font-size: var(--ui-text-caption);
+  font-weight: var(--ui-weight-medium);
+  text-align: center;
+}
+
+.sg-picker__option[aria-checked='true'] .sg-picker__name {
+  color: var(--ui-label);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.sg-tray-empty {
+  margin: 0;
+  padding: 24px 8px;
+  text-align: center;
+  color: var(--ui-label-2);
+}
+
+.sg-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+@media (max-width: 640px) {
+  .sg {
+    padding: 24px 16px 64px;
+  }
+
+  .sg-board__inner {
+    padding: 64px 16px 32px;
+  }
+
+  .sg-picker {
+    margin: -4px -16px;
+    padding: 4px 16px;
+    scroll-padding: 0 16px;
+  }
+}
+
+/* Room under the floating bars, and the song's control lifted clear of the dock. */
+.sg-theme-page .page {
+  padding-top: 76px;
+}
+
+.sg-theme-page .sd-control {
+  bottom: calc(var(--ui-dock-bottom) + var(--ui-dock-height) + 12px);
+}
+
+/* The frame is a link to the theme's page, but the note inside it must look exactly as it does unlinked. */
+.sg-theme__frame {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* ------------------------------------------------------- desk dock, icons */
+
+.sg-desk,
+.sg-icons {
+  max-width: 1260px;
+  margin: 56px auto 0;
+}
+
+.sg-desk h2,
+.sg-icons h2 {
+  margin: 0 0 16px;
+  font-size: var(--ui-text-title-2);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: var(--ui-track-title);
+}
+
+.sg-desk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 32px;
+}
+
+.sg-desk h2 {
+  flex-basis: 100%;
+}
+
+.sg-desk__state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+}
+
+.sg-desk__state figcaption {
+  color: var(--ui-label-2);
+  font-size: var(--ui-text-footnote);
+}
+
+.sg-icons__note {
+  margin: -8px 0 20px;
+  color: var(--ui-label-2);
+  font-size: var(--ui-text-subhead);
+}
+
+.sg-icons__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sg-icons__cell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: var(--ui-radius-md);
+  background: var(--ui-surface);
+}
+
+.sg-icons__row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.sg-icons__row svg {
+  display: block;
+  flex: none;
+}
+
+.sg-icons__name {
+  color: var(--ui-label-2);
+  font-size: var(--ui-text-footnote);
+}

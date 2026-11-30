@@ -1,0 +1,115 @@
+/* =========================================================================
+   Modal
+
+   An opaque sheet over a dimmed, softly blurred page, centred on wide
+   screens and rising from the bottom edge on phones. Every dialog in the app
+   uses it, so they all enter, leave, trap focus and hold the page still the
+   same way. Its tone follows the chrome tone set on the modal or `<body>`
+   (see `tone` on Modal), never the note behind it.
+   ========================================================================= */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--ui-scrim);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  animation: modal-fade-in var(--ui-dur) var(--ui-ease-out);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .modal-backdrop {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 480px);
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 28px;
+  background: var(--ui-surface);
+  color: var(--ui-label);
+  border-radius: var(--ui-radius-2xl);
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-3);
+  scrollbar-width: thin;
+  animation: modal-in var(--ui-spring-duration) var(--ui-spring);
+}
+
+.modal:focus-visible {
+  outline: none;
+}
+
+.modal__title {
+  margin: 0;
+  font-family: var(--ui-font-display);
+  font-size: var(--ui-text-title-2);
+  font-weight: var(--ui-weight-bold);
+  line-height: 1.2;
+  letter-spacing: var(--ui-track-title);
+  text-wrap: balance;
+}
+
+.modal__lede {
+  margin: 6px 0 0;
+  max-width: 52ch;
+  font-size: var(--ui-text-body);
+  line-height: 1.45;
+  color: var(--ui-label-2);
+  text-wrap: pretty;
+}
+
+/* Kept in the tree while empty so assistive technology hears what is later written into it. */
+.modal__lede:empty {
+  margin: 0;
+}
+
+@keyframes modal-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Modals have no trigger to grow from, so they settle in place from just below their resting size. */
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+}
+
+@keyframes modal-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@media (max-width: 640px) {
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0 8px;
+  }
+
+  .modal {
+    width: 100%;
+    max-height: 92dvh;
+    padding: 24px 20px calc(20px + env(safe-area-inset-bottom));
+    border-radius: var(--ui-radius-2xl) var(--ui-radius-2xl) 0 0;
+    animation: modal-up 420ms var(--ui-ease-drawer);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal {
+    animation: modal-fade-in var(--ui-dur) ease;
+  }
+}
