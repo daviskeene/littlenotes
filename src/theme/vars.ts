@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { contrast, mix, over, withAlpha } from './color';
+import { contrast, mix, over, withAlpha } from './color.js';
 import type { Theme } from './themes';
 
 /**

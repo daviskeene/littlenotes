@@ -3,8 +3,7 @@ export const copy = {
     appTitle: 'Notes',
     letterTitle: 'A note · Notes',
     letterTitleFrom: (sender: string) => `A note from ${sender} · Notes`,
-    description:
-      'Write a note to a friend with a theme, photos, stickers, and a song, then send it as a link.',
+    description: 'Custom notes for any occasion.',
   },
 
   library: {

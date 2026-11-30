@@ -26,7 +26,23 @@ export interface LetterMeta {
   referenced: string[];
   /** Wrong passcodes in the current lockout window. */
   failures: { count: number; windowStart: number };
+  /**
+   * The published snapshot's sender name and theme, the only parts a link
+   * preview shows, so it reads this small file rather than the snapshot.
+   * Missing on letters last published by a server that did not write it,
+   * whose previews read the snapshot instead.
+   */
+  preview?: LetterPreview;
 }
+
+export interface LetterPreview {
+  /** The sender's name as written, cut to PREVIEW_FROM_MAX characters. */
+  from: string;
+  theme: string;
+}
+
+/** Longest sender name kept in `preview`; a preview shows far fewer characters than this. */
+export const PREVIEW_FROM_MAX = 500;
 
 export interface StoredAsset {
   mime: ImageType;
@@ -68,6 +84,11 @@ export function parseMeta(value: unknown): LetterMeta | null {
   const referenced = value.referenced.filter((hash): hash is string => typeof hash === 'string');
   const { count, windowStart } = value.failures;
   if (!isNumber(count) || !isNumber(windowStart)) return null;
+  // A malformed preview is dropped rather than failing the letter: it is only a copy of snapshot fields.
+  const preview =
+    isRecord(value.preview) && typeof value.preview.from === 'string' && typeof value.preview.theme === 'string'
+      ? { from: value.preview.from.slice(0, PREVIEW_FROM_MAX), theme: value.preview.theme }
+      : undefined;
   return {
     version: 1,
     visibility,
@@ -80,6 +101,7 @@ export function parseMeta(value: unknown): LetterMeta | null {
     assets,
     referenced,
     failures: { count, windowStart },
+    ...(preview ? { preview } : {}),
   };
 }
 

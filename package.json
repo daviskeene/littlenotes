@@ -11,10 +11,12 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "og:static": "vite-node server/og/static.ts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
+    "@resvg/resvg-js": "2.6.2",
     "@tiptap/core": "^3.35.1",
     "@tiptap/extension-link": "^3.35.1",
     "@tiptap/extension-placeholder": "^3.35.1",
@@ -26,7 +28,8 @@
     "aws4fetch": "^1.0.20",
     "idb": "^8.0.4",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "satori": "0.33.5"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

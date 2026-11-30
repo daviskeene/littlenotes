@@ -22,6 +22,7 @@ import {
   assetKey,
   assetPrefix,
   deleteLetter,
+  PREVIEW_FROM_MAX,
   readMeta,
   snapshotKey,
   writeMeta,
@@ -279,6 +280,7 @@ async function finalizeLetter(request: Request, id: string, env: Env): Promise<R
   meta.assets = Object.fromEntries(referenced.map((hash) => [hash, meta.assets[hash]]));
   meta.finalizedAt = time;
   meta.updatedAt = time;
+  meta.preview = { from: snapshot.from.slice(0, PREVIEW_FROM_MAX), theme: snapshot.theme };
 
   await env.storage.put(snapshotKey(id), serialized, 'application/json');
   await writeMeta(env.storage, id, meta);
