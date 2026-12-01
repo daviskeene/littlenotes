@@ -287,7 +287,19 @@ html.is-placing-photo * {
     box-shadow: var(--note-print-shadow);
   }
 
+  /*
+   * The picture fills the frame inside the print border. It is placed and
+   * sized from the frame's own box, whose height comes from its aspect
+   * ratio, because a percentage height on a picture left in the flow is
+   * measured against the whole frame in WebKit, which pushes the picture out
+   * through the bottom border.
+   */
   .letter-image[data-placement='free'] .letter-image__img {
+    position: absolute;
+    top: var(--note-print-pad);
+    left: var(--note-print-pad);
+    width: calc(100% - 2 * var(--note-print-pad));
+    height: calc(100% - 3.8 * var(--note-print-pad));
     border-radius: max(1px, calc(var(--note-print-radius) - var(--note-print-pad)));
   }
 
@@ -408,7 +420,13 @@ html.is-placing-photo * {
   box-shadow: var(--note-print-shadow);
 }
 
+/* Placed from the frame's own box, as on a wide sheet, so the picture stays inside the print border in every browser. */
 .letter-node[data-collage] > .letter-image[data-placement='free'] .letter-image__img {
+  position: absolute;
+  top: var(--note-print-pad);
+  left: var(--note-print-pad);
+  width: calc(100% - 2 * var(--note-print-pad));
+  height: calc(100% - 3.8 * var(--note-print-pad));
   border-radius: max(1px, calc(var(--note-print-radius) - var(--note-print-pad)));
 }
 
