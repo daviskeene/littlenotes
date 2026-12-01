@@ -250,46 +250,73 @@ async function createLetter(request: Request, env: Env): Promise<Response> {
 async function uploadAsset(request: Request, id: string, hash: string, env: Env): Promise<Response> {
   if (!isAssetHash(hash)) throw new ApiError('invalid', 'An asset hash is 64 lowercase hex characters.');
   const meta = await authorize(request, env, id);
-  // Content-addressed: the same hash is the same bytes, so a repeat upload changes nothing.
-  if (meta.assets[hash]) return ok();
+  const resetPending = request.headers.get('X-Reset-Pending') === '1';
+
+  const existingPending = Object.entries(meta.assets).filter(([key]) => !meta.referenced.includes(key));
+  const stalePending = resetPending ? existingPending.filter(([key]) => key !== hash) : [];
+  const activePending = resetPending ? existingPending.filter(([key]) => key === hash) : existingPending;
+
+  // Content-addressed: the same hash is the same bytes, so a repeat upload changes nothing
+  // unless the caller also asked to discard stale pending blobs from an earlier failed update.
+  if (meta.assets[hash] && stalePending.length === 0) return ok();
 
   const type = mediaType(request.headers.get('Content-Type'));
   const isEncrypted = type === ENCRYPTED_ASSET_MIME;
-  if (!isEncrypted && !isImageType(type)) {
-    throw new ApiError('invalid', 'Only WebP, JPEG, PNG, GIF and AVIF images can be uploaded.');
-  }
-  const mime = type as StoredAssetMime;
+  if (!meta.assets[hash]) {
+    if (!isEncrypted && !isImageType(type)) {
+      throw new ApiError('invalid', 'Only WebP, JPEG, PNG, GIF and AVIF images can be uploaded.');
+    }
+    if (activePending.length >= LIMITS.imagesPerLetter) {
+      throw new ApiError('too_large', `A letter can hold at most ${LIMITS.imagesPerLetter} images.`);
+    }
 
-  const pending = Object.entries(meta.assets).filter(([key]) => !meta.referenced.includes(key));
-  if (pending.length >= LIMITS.imagesPerLetter) {
-    throw new ApiError('too_large', `A letter can hold at most ${LIMITS.imagesPerLetter} images.`);
+    const maxBytes = isEncrypted ? LIMITS.imageBytes + ENCRYPTED_ASSET_OVERHEAD : LIMITS.imageBytes;
+    const bytes = await readBody(request, maxBytes);
+    if (bytes.byteLength === 0 || (isEncrypted && bytes.byteLength < ENCRYPTED_ASSET_OVERHEAD)) {
+      throw new ApiError('invalid', 'The image is empty.');
+    }
+    if (!isEncrypted && !matchesSignature(type as ImageType, bytes)) {
+      throw new ApiError('invalid', 'The file is not the kind of image it claims to be.');
+    }
+    if (sha256Hex(bytes) !== hash) throw new ApiError('invalid', 'The image does not match its hash.');
+
+    const maxLetterBytes =
+      LIMITS.letterBytes + (isEncrypted ? LIMITS.imagesPerLetter * ENCRYPTED_ASSET_OVERHEAD : 0);
+    const pendingBytes = activePending.reduce((sum, [, asset]) => sum + asset.bytes, 0);
+    if (pendingBytes + bytes.byteLength > maxLetterBytes) {
+      throw new ApiError('too_large', 'This letter is too large to send.');
+    }
+
+    const mime = type as StoredAssetMime;
+    await env.storage.put(assetKey(id, hash), bytes, mime);
+    // Remove abandoned pending blobs from earlier failed updates only after the new upload is validated and stored.
+    for (const [staleHash] of stalePending) {
+      await env.storage.delete(assetKey(id, staleHash));
+    }
+
+    // Re-read so an upload that finished meanwhile is not dropped from the list.
+    const latest = await readMeta(env.storage, id);
+    if (!latest) {
+      await env.storage.delete(assetKey(id, hash));
+      throw new ApiError('not_found', 'This letter does not exist.');
+    }
+    for (const [staleHash] of stalePending) {
+      if (!latest.referenced.includes(staleHash)) delete latest.assets[staleHash];
+    }
+    latest.assets[hash] = { mime, bytes: bytes.byteLength };
+    latest.updatedAt = now(env);
+    await writeMeta(env.storage, id, latest);
+    return ok();
   }
 
-  const maxBytes = isEncrypted ? LIMITS.imageBytes + ENCRYPTED_ASSET_OVERHEAD : LIMITS.imageBytes;
-  const bytes = await readBody(request, maxBytes);
-  if (bytes.byteLength === 0 || (isEncrypted && bytes.byteLength < ENCRYPTED_ASSET_OVERHEAD)) {
-    throw new ApiError('invalid', 'The image is empty.');
+  for (const [staleHash] of stalePending) {
+    await env.storage.delete(assetKey(id, staleHash));
   }
-  if (!isEncrypted && !matchesSignature(type as ImageType, bytes)) {
-    throw new ApiError('invalid', 'The file is not the kind of image it claims to be.');
-  }
-  if (sha256Hex(bytes) !== hash) throw new ApiError('invalid', 'The image does not match its hash.');
-
-  const maxLetterBytes =
-    LIMITS.letterBytes + (isEncrypted ? LIMITS.imagesPerLetter * ENCRYPTED_ASSET_OVERHEAD : 0);
-  const pendingBytes = pending.reduce((sum, [, asset]) => sum + asset.bytes, 0);
-  if (pendingBytes + bytes.byteLength > maxLetterBytes) {
-    throw new ApiError('too_large', 'This letter is too large to send.');
-  }
-
-  await env.storage.put(assetKey(id, hash), bytes, mime);
-  // Re-read so an upload that finished meanwhile is not dropped from the list.
   const latest = await readMeta(env.storage, id);
-  if (!latest) {
-    await env.storage.delete(assetKey(id, hash));
-    throw new ApiError('not_found', 'This letter does not exist.');
+  if (!latest) throw new ApiError('not_found', 'This letter does not exist.');
+  for (const [staleHash] of stalePending) {
+    if (!latest.referenced.includes(staleHash)) delete latest.assets[staleHash];
   }
-  latest.assets[hash] = { mime, bytes: bytes.byteLength };
   latest.updatedAt = now(env);
   await writeMeta(env.storage, id, latest);
   return ok();

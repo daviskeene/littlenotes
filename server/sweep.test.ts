@@ -95,6 +95,17 @@ describe('sweepUnfinalized', () => {
     });
     expect(reads).toEqual([]);
   });
+
+  it('still sweeps a letter that crashed after writing snapshot.json but before setting finalizedAt', async () => {
+    const crashed = await create();
+    // Simulate a crash between writing snapshot.json and updating meta.json with finalizedAt.
+    await env.storage.put(`letters/${crashed.id}/snapshot.json`, JSON.stringify(snapshotWith()), 'application/json');
+
+    const result = await sweepUnfinalized(env.storage, env.clock.now + UNFINALIZED_TTL_MS + 1);
+    expect(result).toEqual({ deleted: [crashed.id], orphaned: [] });
+    expect(await env.storage.list(`letters/${crashed.id}/`)).toEqual([]);
+    expect(await env.storage.list('pending/')).toEqual([]);
+  });
 });
 
 describe('handleSweep', () => {

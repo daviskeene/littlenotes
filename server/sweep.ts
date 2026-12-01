@@ -62,12 +62,16 @@ export async function sweepUnfinalized(storage: Storage, now: number = Date.now(
 
   const result: SweepResult = { deleted: [], orphaned: [] };
 
-  // Clean up any stale pending markers whose letter was already finalised or deleted.
-  const staleMarkers = [...pendingIds].filter((id) => withSnapshot.has(id) || !ids.has(id));
-  await runPool(staleMarkers, CONCURRENCY, (id) => storage.delete(pendingKey(id)));
+  // Delete dangling pending markers whose letter has no objects left in storage.
+  const orphanMarkers = [...pendingIds].filter((id) => !ids.has(id));
+  await runPool(orphanMarkers, CONCURRENCY, (id) => storage.delete(pendingKey(id)));
 
-  // Only inspect letters without a snapshot: orphaned objects (no meta) or unfinalised drafts.
-  const candidates = [...ids].filter((id) => !withSnapshot.has(id));
+  // Inspect any letter that still carries a pending marker (including one that
+  // crashed between writing snapshot.json and setting finalizedAt in meta.json),
+  // any letter missing snapshot.json, or any letter missing meta.json.
+  // Normally published letters have snapshot.json and no pending marker, so
+  // they are skipped straight from the listing without reading metadata.
+  const candidates = [...ids].filter((id) => pendingIds.has(id) || !withSnapshot.has(id) || !withMeta.has(id));
   await runPool(candidates, CONCURRENCY, async (id) => {
     if (!withMeta.has(id)) {
       await deleteLetter(storage, id);
@@ -85,7 +89,10 @@ export async function sweepUnfinalized(storage: Storage, now: number = Date.now(
     if (!meta) {
       await deleteLetter(storage, id);
       result.orphaned.push(id);
-    } else if (meta.finalizedAt === null && now - meta.createdAt > UNFINALIZED_TTL_MS) {
+    } else if (meta.finalizedAt !== null) {
+      // Letter finished publishing before a crash left its pending marker behind.
+      if (pendingIds.has(id)) await storage.delete(pendingKey(id));
+    } else if (now - meta.createdAt > UNFINALIZED_TTL_MS) {
       await deleteLetter(storage, id);
       result.deleted.push(id);
     }

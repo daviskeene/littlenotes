@@ -281,6 +281,32 @@ describe('sendLetter', () => {
     expect(progress).toEqual(['creating:0/1', 'uploading:0/1', 'finalizing:1/1']);
   });
 
+  it('sends X-Reset-Pending on the first asset upload of an update only', async () => {
+    respond = routes;
+    const hash2 = 'b'.repeat(64);
+    const asset2: AssetRef = { hash: hash2, mime: 'image/png', bytes: 3, width: 1, height: 1 };
+    assets.set(hash, new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }));
+    assets.set(hash2, new Blob([new Uint8Array([4, 5, 6])], { type: 'image/png' }));
+
+    const salt = newEncryptionSalt();
+    const letter: Letter = {
+      ...newLetter(),
+      assets: [asset, asset2],
+      sent: {
+        remoteId: 'old',
+        editToken: 'secret',
+        visibility: 'passcode',
+        sentAt: 1,
+        passcode: 'first',
+        kdfSalt: salt,
+        kdfIterations: KDF_MIN_ITERATIONS,
+      },
+    };
+    await sendLetter(letter, { visibility: 'passcode' });
+    expect(calls[0].headers['X-Reset-Pending']).toBe('1');
+    expect(calls[1].headers['X-Reset-Pending']).toBeUndefined();
+  });
+
   it('reuses salt and omits passcode when updating an E2EE letter with the same passcode', async () => {
     respond = routes;
     const salt = newEncryptionSalt();

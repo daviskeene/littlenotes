@@ -226,12 +226,18 @@ export async function uploadAsset(
   editToken: string,
   asset: Pick<AssetRef, 'hash' | 'mime'>,
   data: Blob | Uint8Array<ArrayBuffer>,
+  options: { resetPending?: boolean } = {},
 ): Promise<void> {
+  const headers: Record<string, string> = {
+    'Content-Type': asset.mime,
+    Authorization: `Bearer ${editToken}`,
+  };
+  if (options.resetPending) headers['X-Reset-Pending'] = '1';
   await request(
     `${letterPath(remoteId)}/assets/${asset.hash}`,
     {
       method: 'PUT',
-      headers: { 'Content-Type': asset.mime, Authorization: `Bearer ${editToken}` },
+      headers,
       body: data,
     },
     parseOk,
@@ -468,7 +474,13 @@ export async function sendLetter(
       const plainBytes = new Uint8Array(await blobs[i].arrayBuffer());
       const cipherBytes = await encryptAssetBytes(encKey, remoteId, plainHash, plainBytes);
       const cipherHash = await sha256HexBytes(cipherBytes);
-      await uploadAsset(remoteId, editToken, { hash: cipherHash, mime: ENCRYPTED_MIME }, cipherBytes);
+      await uploadAsset(
+        remoteId,
+        editToken,
+        { hash: cipherHash, mime: ENCRYPTED_MIME },
+        cipherBytes,
+        { resetPending: i === 0 && Boolean(letter.sent) },
+      );
       assetMap[plainHash] = cipherHash;
       encryptedAssets.push(cipherHash);
     }
@@ -511,7 +523,9 @@ export async function sendLetter(
 
   for (let i = 0; i < total; i += 1) {
     onProgress?.({ stage: 'uploading', uploaded: i, total });
-    await uploadAsset(remoteId, editToken, snapshot.assets[i], blobs[i]);
+    await uploadAsset(remoteId, editToken, snapshot.assets[i], blobs[i], {
+      resetPending: i === 0 && Boolean(letter.sent),
+    });
   }
 
   onProgress?.({ stage: 'finalizing', uploaded: total, total });

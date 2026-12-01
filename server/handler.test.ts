@@ -412,6 +412,33 @@ describe('passcode letters (E2EE)', () => {
     ).toBe(201);
   });
 
+  it('clears abandoned pending blobs on X-Reset-Pending so retried E2EE updates never wedge the quota', async () => {
+    const { id, editToken, cipherHash: publishedHash, encKey, asset, image } = await sentPasscodeLetter();
+
+    // Simulate a failed update that uploaded LIMITS.imagesPerLetter fresh ciphertexts without finalising.
+    for (let i = 0; i < LIMITS.imagesPerLetter; i += 1) {
+      const abandoned = await encryptAssetBytes(encKey, id, asset.hash, image);
+      expect((await upload(id, editToken, abandoned, ENCRYPTED_ASSET_MIME, sha256(abandoned))).status).toBe(200);
+    }
+
+    // Without X-Reset-Pending, the next upload hits the pending quota.
+    const extra = await encryptAssetBytes(encKey, id, asset.hash, image);
+    expect(await errorCode(await upload(id, editToken, extra, ENCRYPTED_ASSET_MIME, sha256(extra)))).toBe('too_large');
+
+    // Retrying with X-Reset-Pending: 1 on the first upload evicts abandoned pending blobs while keeping the live image.
+    const retryRes = await call('PUT', `/api/letters/${id}/assets/${sha256(extra)}`, {
+      raw: extra,
+      token: editToken,
+      contentType: ENCRYPTED_ASSET_MIME,
+      headers: { 'X-Reset-Pending': '1' },
+    });
+    expect(retryRes.status).toBe(200);
+    expect(await env.storage.get(assetKey(id, publishedHash))).not.toBeNull();
+    expect(await env.storage.get(assetKey(id, sha256(extra)))).not.toBeNull();
+    const keys = await env.storage.list(`letters/${id}/assets/`);
+    expect(keys.sort()).toEqual([assetKey(id, publishedHash), assetKey(id, sha256(extra))].sort());
+  });
+
   it('never stores the passcode or edit token in the clear', async () => {
     const enc = testEncryption();
     const { id, editToken } = await create('passcode', 'open sesame', enc);
