@@ -33,11 +33,15 @@ export const ROTATE_STEP_LARGE = 5;
 export const ROTATE_SNAP = 1.5;
 
 /**
- * A free photo whose top sits further than this from its anchor, in column
- * widths, is moved to the nearest block. Small offsets stay put so a photo
- * nudged beside its paragraph keeps its place in the document.
+ * How much nearer, in column widths, another place in the document must be to
+ * a free photo's top than its anchor is before the photo moves there. A photo
+ * is kept anchored at the block boundary nearest its top, so that nothing but
+ * empty room lies between the two: its offset is then a distance across space
+ * that scales with the column, never across text, whose height changes when
+ * it wraps differently on a narrow screen. The margin only stops a photo
+ * sitting midway between two places from switching back and forth.
  */
-export const REANCHOR_DISTANCE = 0.25;
+export const REANCHOR_DISTANCE = 0.02;
 
 /** Width a photo dropped freely onto the sheet starts at, unless it is narrower itself. */
 export const FREE_DROP_WIDTH = 0.45;
@@ -230,10 +234,10 @@ export function nearestAnchor(candidates: readonly AnchorCandidate[], photoTop: 
 
 /**
  * Whether a free photo should move to another place in the document after
- * being placed, and where. It stays when its top is within
- * `REANCHOR_DISTANCE` of its current anchor, or when no other place is closer.
- * `photoTop` and `currentTop` are pixels in the same frame as the candidates'
- * tops; `column` is the column width in pixels.
+ * being placed, and where: the place nearest its top, when that is nearer
+ * than its current anchor by more than `REANCHOR_DISTANCE`. `photoTop` and
+ * `currentTop` are pixels in the same frame as the candidates' tops; `column`
+ * is the column width in pixels.
  */
 export function chooseAnchor(input: {
   photoTop: number;
@@ -244,9 +248,8 @@ export function chooseAnchor(input: {
   const { photoTop, currentTop, column, candidates } = input;
   if (column <= 0) return null;
   const offset = Math.abs(photoTop - currentTop);
-  if (offset <= REANCHOR_DISTANCE * column) return null;
   const best = nearestAnchor(candidates, photoTop);
-  if (!best || Math.abs(best.top - photoTop) >= offset - 0.5) return null;
+  if (!best || Math.abs(best.top - photoTop) >= offset - REANCHOR_DISTANCE * column) return null;
   return best;
 }
 

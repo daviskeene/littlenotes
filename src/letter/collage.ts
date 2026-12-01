@@ -30,6 +30,12 @@ import { stickerAspect } from './stickers';
  * beside text, with no room of their own, would cover that text once it
  * wraps on a narrow column, so on a phone those sit in the text at their
  * anchor instead.
+ *
+ * The same goes for a run with a photo that starts outside the run's own
+ * room: above its first block, or below its last empty line, where it is
+ * drawn across the text that follows. That photo's offset crosses text whose
+ * height does not scale with the column, so the arrangement cannot be kept,
+ * and every photo of the run sits in the text at its anchor.
  */
 
 /** One top-level block as the collage rule sees it. */
@@ -47,6 +53,33 @@ export interface CollagePlace {
 /** How far above its anchor, in column widths, a photo ending the note may start and still count as below the text. */
 const BELOW_SLACK = 0.02;
 
+/**
+ * The room one empty line makes on a wide sheet, in column widths: a line of
+ * body text and the space before the next block, about 47px of the 600px
+ * column in every theme.
+ */
+const EMPTY_LINE = 0.078;
+
+/** How far outside its run's room, in column widths, a photo's top may be and still belong to the run. */
+const ROOM_SLACK = 0.06;
+
+/**
+ * True when every photo of `run` starts within the run's own room. A run
+ * that ends the note has no lower limit, because the sheet grows to hold
+ * what hangs below it.
+ */
+function inRoom(run: readonly CollageBlock[], endsNote: boolean): boolean {
+  const room = run.filter((block) => block.kind === 'empty').length * EMPTY_LINE;
+  let offset = 0;
+  for (const block of run) {
+    if (block.kind === 'empty') offset += EMPTY_LINE;
+    if (block.kind !== 'free' || !block.photo) continue;
+    const top = offset + block.y;
+    if (top < -ROOM_SLACK || (!endsNote && top > room + ROOM_SLACK)) return false;
+  }
+  return true;
+}
+
 /** Each block's place in a collage on a phone, or null for a block that is not in one. */
 export function collageLayout(blocks: readonly CollageBlock[]): (CollagePlace | null)[] {
   const out: (CollagePlace | null)[] = blocks.map(() => null);
@@ -62,7 +95,7 @@ export function collageLayout(blocks: readonly CollageBlock[]): (CollagePlace | 
     const below = run.every((block) => block.kind !== 'free' || !block.photo || block.y >= -BELOW_SLACK);
     const roomy = run.some((block) => block.kind === 'empty') || (end === blocks.length && below);
     const photos = run.some((block) => block.kind === 'free' && block.photo);
-    if (roomy && photos) {
+    if (roomy && photos && inRoom(run, end === blocks.length)) {
       let left = Infinity;
       let right = -Infinity;
       for (const block of run) {
