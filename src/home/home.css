@@ -177,11 +177,12 @@
 }
 
 /*
- * Under each card, a title line and a state line in a block exactly two dot
- * rows tall, so with the 24px row gap every row of cards is a whole number
- * of rows of dots and the next row starts on the grid.
+ * Under each card, one line saying where the note stands, in a block exactly
+ * one dot row tall, so with the 24px row gap every row of cards is a whole
+ * number of rows of dots and the next row starts on the grid. The note's
+ * title is not repeated here: the card shows it in the note's own type. A
+ * template's name sits the same way under its card.
  */
-.card__title,
 .template__name {
   margin-top: 10px;
   overflow: hidden;
@@ -197,18 +198,15 @@
  * corner above it has finished turning, so the text reads as aligned with
  * the card instead of hanging out past its corner.
  */
-.card__title,
 .card__state,
 .template__name {
   padding-left: 6px;
 }
 
-.card__title {
-  /* Room for the delete button at the end of the title's line. */
-  padding-right: 32px;
-}
-
 .card__state {
+  margin-top: 6px;
+  /* Room for the delete button at the end of the line. */
+  padding-right: 32px;
   overflow: hidden;
   font-size: var(--ui-text-footnote);
   line-height: 18px;
@@ -218,15 +216,12 @@
   text-overflow: ellipsis;
 }
 
-.gallery[data-size='large'] .card__title {
-  font-size: 16px;
-}
-
-/* At the end of the title's line, centred on it, so the thumbnail itself never carries controls. */
+/* At the end of the caption's line, centred on it, so the thumbnail itself never carries controls. */
 .card__delete {
   position: absolute;
   right: 0;
-  bottom: 13px;
+  /* The button is taller than the caption's 18px line; half the difference centres it on that line. */
+  bottom: calc((18px - 30px) / 2);
   color: var(--ui-label-3);
 }
 
@@ -250,11 +245,6 @@
 @media (pointer: coarse) {
   .card__delete {
     right: -2px;
-    bottom: 13px;
-  }
-
-  .card__title {
-    padding-right: 30px;
   }
 }
 
@@ -308,6 +298,33 @@
 .mini__slot {
   position: absolute;
   inset: 7cqw 5cqw 0;
+}
+
+/*
+ * The note runs on past the card, so its last lines fade into the ground
+ * they are written on instead of being cut through the middle of a line.
+ */
+.mini {
+  --mini-ground: var(--note-surface);
+}
+
+.mini[data-surface='bare'] {
+  --mini-ground: var(--note-backdrop);
+}
+
+.mini__slot::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  height: 36%;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--mini-ground) 0%, transparent),
+    color-mix(in srgb, var(--mini-ground) 70%, transparent) 55%,
+    var(--mini-ground) 92%
+  );
+  pointer-events: none;
 }
 
 /* Bare text has no paper, so its sheet takes the card's width less the phone page's 8px gutter. */
@@ -463,9 +480,7 @@
     row-gap: 20px;
   }
 
-  .card__title,
-  .template__name,
-  .gallery[data-size='large'] .card__title {
+  .template__name {
     font-size: var(--ui-text-subhead);
   }
 

@@ -55,7 +55,8 @@ function NoteCard({ letter, now, current, linkRef, onFocus, onKeyDown, onDelete 
         <span className="card__frame">
           <NoteThumb letter={letter} />
         </span>
-        <span id={titleId} className="card__title">
+        {/* The card already shows the title in the note's own type, so here it only names the link for assistive technology. */}
+        <span id={titleId} className="sr-only">
           {title}
         </span>
         <span className="card__state">{stateLine(letter, now)}</span>
@@ -166,7 +167,7 @@ function useCardMoves(list: RefObject<HTMLUListElement | null>, key: string, ani
       );
       // The thumbnail is 3:4, so its bottom edge was this much lower (or higher) at the old size.
       const drop = frame.offsetHeight * (scale - 1);
-      for (const caption of card.querySelectorAll<HTMLElement>('.card__title, .card__state, .card__delete')) {
+      for (const caption of card.querySelectorAll<HTMLElement>('.card__state, .card__delete')) {
         caption.animate([{ transform: `translateY(${drop}px)` }, { transform: 'none' }], timing);
       }
     }
