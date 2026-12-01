@@ -29,6 +29,10 @@ import {
   ROTATE_STEP,
   ROTATE_STEP_LARGE,
 } from './placement';
+import { collageOf } from './collagePlugin';
+import { activeStickerOf, selectPhotoSticker } from './photoStickerEditing';
+import { readPhotoStickers } from './photoStickers';
+import { PhotoStickers } from './PhotoStickerLayer';
 import { useFreeGesture } from './useFreeGesture';
 
 /** Widths a photo in the text settles on when resized, as a fraction of the column. */
@@ -51,7 +55,7 @@ function snapWidth(value: number): number {
  * corner to resize from, a handle to turn it by, and a few buttons. Gestures
  * come from `useFreeGesture`, so each is one undo step.
  */
-export function ImageView({ node, editor, selected, deleteNode, getPos, extension }: ReactNodeViewProps) {
+export function ImageView({ node, editor, selected, deleteNode, getPos, extension, decorations }: ReactNodeViewProps) {
   const { media } = extension.options as LetterImageOptions;
   const hash = String(node.attrs[IMAGE_ATTRS.hash]);
   const alt = String(node.attrs[IMAGE_ATTRS.alt] ?? '');
@@ -87,9 +91,12 @@ export function ImageView({ node, editor, selected, deleteNode, getPos, extensio
   const rotate = isFree ? shown.rotate : 0;
   const width = isFree ? fitFreeWidth(storedWidth, aspect, rotate) : storedWidth;
   const x = isFree ? clampFreeX(shown.x, width, aspect, rotate) : 0;
-  // Free placement is drawn and edited only where the stylesheet draws it.
+  // On a phone a free photo keeps its place only in a collage (see collage.ts), and is placed only on a wide screen.
+  const collage = freeLayout ? null : collageOf(decorations);
+  const stickers = readPhotoStickers(node.attrs[IMAGE_ATTRS.stickers]);
+  const activeSticker = editable ? activeStickerOf(decorations) : null;
   const placeable = editable && freeLayout;
-  const drawnFree = isFree && freeLayout;
+  const drawnFree = isFree && (freeLayout || collage !== null);
 
   geometry.current = {
     drawnFree: placement.placement === 'free' && freeLayout,
@@ -104,6 +111,9 @@ export function ImageView({ node, editor, selected, deleteNode, getPos, extensio
   };
 
   const onFramePointerDown = (event: PointerEvent<HTMLElement>) => {
+    // A press on the photo itself, past its stickers, is the photo's again.
+    const pos = position();
+    if (activeSticker !== null && pos !== null) selectPhotoSticker(editor.view, pos, null);
     if (!placeable || event.button !== 0 || busy()) return;
     if (placement.placement === 'free') begin(event, 'move');
     // Lifting by dragging needs a precise pointer; on touch a drag would fight scrolling, so the button lifts instead.
@@ -165,7 +175,7 @@ export function ImageView({ node, editor, selected, deleteNode, getPos, extensio
   const percent = Math.round(width * 100);
   const classes = [
     'letter-image',
-    editable && selected && 'is-selected',
+    editable && selected && activeSticker === null && 'is-selected',
     gesture && gesture !== 'press' && `is-${gesture === 'move' ? 'moving' : gesture === 'resize' ? 'resizing' : 'rotating'}`,
     placeable && 'is-placeable',
   ]
@@ -200,6 +210,9 @@ export function ImageView({ node, editor, selected, deleteNode, getPos, extensio
         {...(editable ? handlers : {})}
       >
         {src && <img className="letter-image__img" src={src} alt={alt || copy.editor.imageLabel} draggable={false} />}
+        {stickers.length > 0 && (
+          <PhotoStickers stickers={stickers} editor={editor} position={position} active={activeSticker} fine={fine} />
+        )}
       </span>
       {editable && (
         <span className="letter-image__chrome">

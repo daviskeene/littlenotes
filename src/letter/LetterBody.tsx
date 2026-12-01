@@ -35,7 +35,8 @@ export function LetterBody({ title, from, body, resolveAsset, assets }: LetterBo
     return letterExtensions(media);
   }, []);
 
-  const content = useMemo(() => letterContent(body), [body]);
+  // The image records travel with the body, so the body alone decides when the content changes.
+  const content = useMemo(() => letterContent(body, assetsRef.current), [body]);
 
   const editor = useEditor(
     {

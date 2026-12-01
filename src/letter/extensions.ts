@@ -1,4 +1,4 @@
-import { getSchema, Node, type Extensions, type JSONContent } from '@tiptap/core';
+import { Extension, getSchema, Node, type Extensions, type JSONContent } from '@tiptap/core';
 import type { Schema } from '@tiptap/pm/model';
 import { ReactNodeViewRenderer } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -19,8 +19,11 @@ import { isAllowedEmbed } from './embeds';
 import { EmbedView } from './EmbedView';
 import { ImageView } from './ImageView';
 import { clampImageWidth } from './imageWidth';
+import { collagePlugin } from './collagePlugin';
 import { freeImagesPlugin } from './freeLayout';
 import { cleanPlacementAttrs, FLOW_PLACEMENT, readPlacement } from './placement';
+import { inferPhotoStickers, readPhotoStickers } from './photoStickers';
+import { photoStickerPlugin } from './photoStickerEditing';
 import { cleanStickerAttrs } from './stickerPlacement';
 import { StickerView } from './StickerView';
 
@@ -45,6 +48,44 @@ export interface LetterImageOptions {
   media: LetterMedia | null;
 }
 
+function parseJSON(value: string | null): unknown {
+  if (!value) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+/** The facts decorations hand a node view (its collage, its selected sticker), for telling whether they changed. */
+function decorationFacts(decorations: readonly { spec: unknown }[]): string {
+  return JSON.stringify(decorations.map((decoration) => decoration.spec));
+}
+
+/**
+ * Node views here read their decorations (see collagePlugin.ts and
+ * photoStickerEditing.ts), so they are drawn again when those change as well
+ * as when their node does.
+ */
+const redrawOnDecorations = {
+  update: ({
+    oldNode,
+    newNode,
+    oldDecorations,
+    newDecorations,
+    updateProps,
+  }: {
+    oldNode: unknown;
+    newNode: unknown;
+    oldDecorations: readonly { spec: unknown }[];
+    newDecorations: readonly { spec: unknown }[];
+    updateProps: () => void;
+  }) => {
+    if (oldNode !== newNode || decorationFacts(oldDecorations) !== decorationFacts(newDecorations)) updateProps();
+    return true;
+  },
+};
+
 const LetterImage = Node.create<LetterImageOptions>({
   name: IMAGE_NODE,
   group: 'block',
@@ -66,11 +107,17 @@ const LetterImage = Node.create<LetterImageOptions>({
       [IMAGE_ATTRS.y]: { default: FLOW_PLACEMENT.y, rendered: false },
       [IMAGE_ATTRS.rotate]: { default: FLOW_PLACEMENT.rotate, rendered: false },
       [IMAGE_ATTRS.z]: { default: FLOW_PLACEMENT.z, rendered: false },
+      [IMAGE_ATTRS.stickers]: { default: [], rendered: false },
     };
   },
 
   addProseMirrorPlugins() {
-    return [freeImagesPlugin()];
+    const { media } = this.options;
+    const photoAspect = (hash: string) => {
+      const asset = media?.assetFor(hash);
+      return asset && asset.width > 0 ? asset.height / asset.width : undefined;
+    };
+    return [freeImagesPlugin(), collagePlugin(photoAspect)];
   },
 
   parseHTML() {
@@ -79,7 +126,8 @@ const LetterImage = Node.create<LetterImageOptions>({
         tag: 'figure[data-letter-image]',
         // Copying an image within a letter works; an image from elsewhere has
         // no stored bytes or size in this letter, so it is left out. A pasted
-        // photo always lands in the text at the cursor, so placement is not read.
+        // photo always lands in the text at the cursor, so placement is not
+        // read; the stickers on it come with it.
         getAttrs: (element) => {
           const hash = element.getAttribute('data-hash');
           if (!isAssetHash(hash) || !this.options.media?.assetFor(hash)) return false;
@@ -87,6 +135,7 @@ const LetterImage = Node.create<LetterImageOptions>({
             [IMAGE_ATTRS.hash]: hash,
             [IMAGE_ATTRS.alt]: element.getAttribute('data-alt') ?? '',
             [IMAGE_ATTRS.width]: clampImageWidth(element.getAttribute('data-width')),
+            [IMAGE_ATTRS.stickers]: readPhotoStickers(parseJSON(element.getAttribute('data-stickers'))),
           };
         },
       },
@@ -101,12 +150,14 @@ const LetterImage = Node.create<LetterImageOptions>({
         'data-hash': String(node.attrs[IMAGE_ATTRS.hash]),
         'data-alt': String(node.attrs[IMAGE_ATTRS.alt]),
         'data-width': String(node.attrs[IMAGE_ATTRS.width]),
+        'data-stickers': JSON.stringify(readPhotoStickers(node.attrs[IMAGE_ATTRS.stickers])),
       },
     ];
   },
 
   addNodeView() {
     return ReactNodeViewRenderer(ImageView, {
+      ...redrawOnDecorations,
       as: 'div',
       className: 'letter-node',
       // The outer element is the photo's place in the flow; the stylesheet gives a free one no height there.
@@ -174,11 +225,24 @@ const LetterSticker = Node.create({
 
   addNodeView() {
     return ReactNodeViewRenderer(StickerView, {
+      ...redrawOnDecorations,
       as: 'div',
       className: 'letter-node',
       // Like a free photo's, the outer element is only the anchor; the stylesheet gives it no height.
       attrs: { 'data-placement': 'free', 'data-kind': 'sticker' },
     });
+  },
+});
+
+/**
+ * Selecting, moving and removing a sticker stuck on a photo. Its keys come
+ * before the editor's own, which would otherwise act on the whole photo.
+ */
+const PhotoStickerEditing = Extension.create({
+  name: 'photoStickerEditing',
+  priority: 1000,
+  addProseMirrorPlugins() {
+    return [photoStickerPlugin()];
   },
 });
 
@@ -243,6 +307,7 @@ export function letterExtensions(media: LetterMedia | null): Extensions {
     LetterImage.configure({ media }),
     LetterSticker,
     LetterEmbed,
+    PhotoStickerEditing,
   ];
 }
 
@@ -263,7 +328,10 @@ function pruneUnknown(node: JSONContent, schema: Schema, depth: number): JSONCon
   const sticker = node.type === STICKER_NODE ? cleanStickerAttrs(node.attrs) : null;
   if (node.type === STICKER_NODE && !sticker) return null;
   const next: JSONContent = { ...node };
-  if (node.type === IMAGE_NODE && node.attrs) next.attrs = cleanPlacementAttrs(node.attrs);
+  if (node.type === IMAGE_NODE && node.attrs) {
+    next.attrs = cleanPlacementAttrs(node.attrs);
+    if (IMAGE_ATTRS.stickers in next.attrs) next.attrs[IMAGE_ATTRS.stickers] = readPhotoStickers(next.attrs[IMAGE_ATTRS.stickers]);
+  }
   if (sticker) next.attrs = sticker;
   if (node.marks) next.marks = node.marks.filter((mark) => Boolean(schema.marks[mark.type]));
   if (node.content) {
@@ -277,13 +345,25 @@ function pruneUnknown(node: JSONContent, schema: Schema, depth: number): JSONCon
 /**
  * A body that is safe to hand to the editor or the reader. Nodes and marks
  * this schema does not know, embeds outside the allowlist and images without
- * a valid hash and stickers outside the built-in set are dropped, so one bad node cannot blank a whole letter. A
- * body whose structure still does not fit the schema becomes an empty page.
+ * a valid hash and stickers outside the built-in set are dropped, so one bad
+ * node cannot blank a whole letter. A body whose structure still does not fit
+ * the schema becomes an empty page. A body stored before stickers could be
+ * stuck on photos has the stickers that sat on a photo stuck onto it (see
+ * `inferPhotoStickers`), which needs the letter's image records for the
+ * photos' shapes.
  */
-export function letterContent(body: JSONContent): JSONContent {
+export function letterContent(body: JSONContent, assets: readonly AssetRef[] = []): JSONContent {
   const schema = letterSchema();
   const pruned = body.type === 'doc' ? pruneUnknown(body, schema, 0) : null;
   if (!pruned) return EMPTY_DOC;
+  const aspect = (hash: string) => {
+    const asset = assets.find((entry) => entry.hash === hash);
+    return asset && asset.width > 0 ? asset.height / asset.width : undefined;
+  };
+  return checked(inferPhotoStickers(pruned, aspect), schema);
+}
+
+function checked(pruned: JSONContent, schema: Schema): JSONContent {
   try {
     schema.nodeFromJSON(pruned).check();
     return pruned;

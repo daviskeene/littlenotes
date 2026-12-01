@@ -45,6 +45,7 @@ import {
 } from '../letter/freeLayout';
 import { clampImageWidth } from '../letter/imageWidth';
 import { clampRotationAt, FREE_DROP_WIDTH, frontZ } from '../letter/placement';
+import { stickNewSticker } from '../letter/photoStickerEditing';
 import { stickerSpot } from '../letter/stickerPlacement';
 import { stickerAspect, stickerDef } from '../letter/stickers';
 import { prepareImage } from '../media/images';
@@ -346,7 +347,7 @@ export function LetterEditor({ initial, template, onReady, onSaved, notify, setH
     }),
   ]);
 
-  const [content] = useState(() => letterContent(initial.body));
+  const [content] = useState(() => letterContent(initial.body, initial.assets));
 
   const pasteRef = useRef(handlePaste);
   pasteRef.current = handlePaste;
@@ -429,6 +430,7 @@ export function LetterEditor({ initial, template, onReady, onSaved, notify, setH
       if (rect && rect.bottom > top && rect.top < bottom) target = Math.max(rect.top, top + 16);
     }
     const height = def.width * aspect * column;
+    const candidates = anchorCandidates(view);
     const spot = stickerSpot({
       target: Math.min(target, body.bottom),
       minTop: paperTop(view),
@@ -437,16 +439,32 @@ export function LetterEditor({ initial, template, onReady, onSaved, notify, setH
       column,
       width: def.width,
       aspect,
-      candidates: anchorCandidates(view),
+      candidates,
       taken: freeBoxes(view),
     });
     if (!spot) return;
+    const rotate = clampRotationAt(def.rotate, spot.x, def.width, aspect);
+    // A new sticker that would land on a photo is stuck onto it, like one dropped there.
+    const anchor = candidates.find((candidate) => candidate.pos === spot.pos);
+    if (
+      anchor &&
+      stickNewSticker(view, id, {
+        cx: body.left + (spot.x + def.width / 2) * column,
+        cy: anchor.top + spot.y * column + height / 2,
+        width: def.width * column,
+        aspect,
+        rotate,
+      })
+    ) {
+      if (prefersAutoFocus()) view.focus();
+      return;
+    }
     const sticker = view.state.schema.nodes[STICKER_NODE].create({
       [STICKER_ATTRS.sticker]: id,
       [STICKER_ATTRS.width]: def.width,
       [STICKER_ATTRS.x]: spot.x,
       [STICKER_ATTRS.y]: spot.y,
-      [STICKER_ATTRS.rotate]: clampRotationAt(def.rotate, spot.x, def.width, aspect),
+      [STICKER_ATTRS.rotate]: rotate,
       [STICKER_ATTRS.z]: frontZ(freeItems(view.state.doc)),
     });
     const tr = view.state.tr.insert(spot.pos, sticker);

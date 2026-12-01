@@ -25,6 +25,7 @@ import {
   STICKER_WIDTH_BOUNDS,
 } from './stickerPlacement';
 import { stickerAspect, StickerArt } from './stickers';
+import { collageOf } from './collagePlugin';
 import { useFreeGesture } from './useFreeGesture';
 
 /** Resize keys change a sticker's width by this fraction of the column. */
@@ -43,7 +44,7 @@ const WIDTH_STEP_LARGE = 0.05;
  * the page; once selected, the sticker takes the touch (`touch-action: none`)
  * so a drag moves it 1:1, and its corner and top handles resize and turn it.
  */
-export function StickerView({ node, editor, selected, deleteNode, getPos }: ReactNodeViewProps) {
+export function StickerView({ node, editor, selected, deleteNode, getPos, decorations }: ReactNodeViewProps) {
   const uid = useId().replace(/:/g, '');
   const read = readSticker(node.attrs);
   const editable = editor.isEditable;
@@ -63,7 +64,9 @@ export function StickerView({ node, editor, selected, deleteNode, getPos }: Reac
   const x = clampFreeX(read.x, width, aspect, read.rotate);
   const rotate = read.rotate;
   const placeable = editable;
-  const narrow = !freeLayout;
+  // In a collage on a phone a sticker is drawn with the photos, scaled with them; elsewhere on a phone the phone rule draws it.
+  const collage = freeLayout ? null : collageOf(decorations);
+  const narrow = !freeLayout && collage === null;
 
   geometry.current = {
     drawnFree: true,
@@ -76,6 +79,7 @@ export function StickerView({ node, editor, selected, deleteNode, getPos }: Reac
     bounds: STICKER_WIDTH_BOUNDS,
     snapFlowWidth: (value) => value,
     narrow,
+    scale: collage?.scale ?? 1,
   };
 
   const onFramePointerDown = (event: PointerEvent<HTMLElement>) => {

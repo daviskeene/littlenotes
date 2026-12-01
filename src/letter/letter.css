@@ -93,6 +93,11 @@
   transition: opacity var(--ui-dur-fast) var(--ui-ease-out);
 }
 
+/* A photo with stickers on it keeps its corners clear for them: its tools sit below it, past the corner knob. */
+.letter-image:has(.photo-sticker) > .letter-image__chrome > .letter-image__tools {
+  top: calc(100% + 22px);
+}
+
 .letter-image.is-selected .letter-image__tools,
 .letter-image__tools:focus-within {
   opacity: 1;
@@ -282,7 +287,19 @@ html.is-placing-photo * {
     box-shadow: var(--note-print-shadow);
   }
 
+  /*
+   * The picture fills the frame inside the print border. It is placed and
+   * sized from the frame's own box, whose height comes from its aspect
+   * ratio, because a percentage height on a picture left in the flow is
+   * measured against the whole frame in WebKit, which pushes the picture out
+   * through the bottom border.
+   */
   .letter-image[data-placement='free'] .letter-image__img {
+    position: absolute;
+    top: var(--note-print-pad);
+    left: var(--note-print-pad);
+    width: calc(100% - 2 * var(--note-print-pad));
+    height: calc(100% - 3.8 * var(--note-print-pad));
     border-radius: max(1px, calc(var(--note-print-radius) - var(--note-print-pad)));
   }
 
@@ -327,14 +344,110 @@ html.is-placing-photo * {
 }
 
 /*
- * On a phone a free photo sits in the text at its anchor. It was sized to sit
- * beside the text on a wide sheet, so it is drawn at least most of the
- * column's width here to stay readable.
+ * On a phone a free photo that is not in a collage sits in the text at its
+ * anchor. It was sized to sit beside the text on a wide sheet, so it is drawn
+ * at least most of the column's width here to stay readable.
  */
 @media (max-width: 640px) {
-  .letter-image[data-placement='free'] {
+  .letter-node:not([data-collage]) > .letter-image[data-placement='free'] {
     width: calc(max(var(--w), 0.72) * 100%);
   }
+}
+
+/*
+ * A collage on a phone (see collage.ts; `data-collage` is only ever given
+ * below the phone breakpoint, and to every block of the collage). It is the
+ * wide layout scaled as one piece: each photo and sticker is drawn as on a
+ * wide sheet with its left edge measured from the collage's `--cx` and every
+ * length multiplied by `--ck`, and each empty line among them is set at the
+ * body size scaled the same way against the wide column's 600px
+ * (`--note-measure`), so the room it makes shrinks with the photos. Anchors
+ * take no height and keep the wide layout's spacing, as on a wide sheet.
+ */
+.ws-body > p[data-collage] {
+  font-size: calc(var(--note-body-size-n) * var(--ck) * 100cqw / 600);
+}
+
+.ws-body > .letter-node[data-placement='free'][data-collage] + * {
+  margin-top: 1em;
+}
+
+.ws-body > .letter-node[data-placement='free'][data-collage] + :is(h1, h2) {
+  margin-top: 1.5em;
+}
+
+.ws-body > .letter-node[data-placement='free'][data-collage] + h3 {
+  margin-top: 1.6em;
+}
+
+.ws-body > .letter-node[data-placement='free'][data-collage] + .letter-node[data-placement='flow'] {
+  margin-top: 1.6em;
+}
+
+.ws-body > .letter-node[data-placement='free'][data-collage]:first-child + * {
+  margin-top: 0;
+}
+
+.ws-body > .letter-node.letter-node[data-placement='free'][data-collage] {
+  height: 0;
+  margin-top: 0;
+}
+
+.letter-node[data-collage] > .letter-image[data-placement='free'] {
+  width: 100%;
+  max-width: none;
+  height: 0;
+  margin: 0;
+}
+
+.letter-node[data-collage] > .letter-image[data-placement='free'] > .letter-image__frame,
+.letter-node[data-collage] > .letter-image[data-placement='free'] > .letter-image__chrome {
+  position: absolute;
+  inset: auto;
+  left: calc((var(--x) - var(--cx)) * var(--ck) * 100%);
+  top: calc(var(--y) * var(--ck) * 100cqw);
+  width: calc(var(--w-live, var(--w)) * var(--ck) * 100%);
+  aspect-ratio: var(--ratio);
+  rotate: calc(var(--r-live, var(--r)) * 1deg);
+  translate: var(--dx, 0px) var(--dy, 0px);
+}
+
+.letter-node[data-collage] > .letter-image[data-placement='free'] > .letter-image__frame {
+  z-index: calc(var(--z) + 1);
+  padding: var(--note-print-pad) var(--note-print-pad) calc(var(--note-print-pad) * 2.8);
+  border-radius: var(--note-print-radius);
+  background: var(--note-print);
+  box-shadow: var(--note-print-shadow);
+}
+
+/* Placed from the frame's own box, as on a wide sheet, so the picture stays inside the print border in every browser. */
+.letter-node[data-collage] > .letter-image[data-placement='free'] .letter-image__img {
+  position: absolute;
+  top: var(--note-print-pad);
+  left: var(--note-print-pad);
+  width: calc(100% - 2 * var(--note-print-pad));
+  height: calc(100% - 3.8 * var(--note-print-pad));
+  border-radius: max(1px, calc(var(--note-print-radius) - var(--note-print-pad)));
+}
+
+.letter-node[data-collage] > .letter-image[data-placement='free'].is-selected > .letter-image__chrome::before {
+  border-radius: var(--note-print-radius);
+}
+
+.letter-node[data-collage] > .letter-image[data-placement='free'] > .letter-image__chrome {
+  z-index: 1001;
+}
+
+.letter-node[data-collage] > .letter-sticker > .letter-sticker__frame,
+.letter-node[data-collage] > .letter-sticker > .letter-sticker__chrome {
+  left: calc((var(--x) - var(--cx)) * var(--ck) * 100%);
+  top: calc(var(--y) * var(--ck) * 100cqw);
+  width: calc(var(--w-live, var(--w)) * var(--ck) * 100%);
+}
+
+/* The collage spans the column exactly; a turned photo's corner or a sticker past it is clipped at the sheet rather than widening the page. */
+.sheet:has(.letter-node[data-collage]) {
+  overflow-x: clip;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -535,11 +648,12 @@ html.is-placing-photo * {
  * same place relative to the column as on a wide screen, drawn at most a
  * quarter of the column wide and at least 40px, and pulled in only as far as
  * needed to hang no more than 6px past either side of the column. While a
- * gesture runs, `--x-live` holds the left edge where it was drawn.
+ * gesture runs, `--x-live` holds the left edge where it was drawn. A sticker
+ * in a collage is drawn with the collage instead, scaled with its photos.
  */
 @media (max-width: 640px) {
-  .letter-sticker > .letter-sticker__frame,
-  .letter-sticker > .letter-sticker__chrome {
+  .letter-node:not([data-collage]) > .letter-sticker > .letter-sticker__frame,
+  .letter-node:not([data-collage]) > .letter-sticker > .letter-sticker__chrome {
     --sticker-w: clamp(40px, calc(var(--w-live, var(--w)) * 100%), 24%);
     width: var(--sticker-w);
     left: clamp(-6px, calc(var(--x-live, var(--x)) * 100%), calc(100% + 6px - var(--sticker-w)));
@@ -591,6 +705,137 @@ html.is-placing-photo * {
 
   .letter-sticker.is-moving > .letter-sticker__frame,
   .letter-sticker.is-moving > .letter-sticker__chrome {
+    scale: none;
+  }
+}
+
+/* ------------------------------------------------------- stickers on photos */
+
+/*
+ * Stickers stuck on a photo are drawn in a layer over its frame, measured in
+ * the frame's own box: `--ps-x` and `--ps-y` are a sticker's left and top
+ * edges as shares of the frame's width and height, `--ps-w` its width as a
+ * share of the frame's width, `--ps-r` its turn on top of the photo's. Being
+ * inside the frame, they move, turn and scale with the photo at every width
+ * and stack with it among the other photos. A sticker may hang past the
+ * photo's edge; nothing clips it. The properties have names of their own, so
+ * the ones a photo's gesture writes on the photo never reach its stickers.
+ */
+.photo-stickers {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.photo-sticker {
+  position: absolute;
+  z-index: calc(var(--ps-z) + 1);
+  left: calc(var(--ps-x) * 100%);
+  top: calc(var(--ps-y) * 100%);
+  width: calc(var(--ps-w-live, var(--ps-w)) * 100%);
+  aspect-ratio: var(--ps-ratio);
+  rotate: calc(var(--ps-r-live, var(--ps-r)) * 1deg);
+  translate: var(--ps-dx, 0px) var(--ps-dy, 0px);
+  line-height: 0;
+  transition: scale var(--ui-spring-duration) var(--ui-spring);
+}
+
+.photo-sticker__frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.photo-stickers[data-editable] .photo-sticker__frame {
+  pointer-events: auto;
+}
+
+.photo-sticker.is-selected {
+  z-index: 1000;
+}
+
+.photo-sticker.is-selected > .photo-sticker__frame {
+  touch-action: none;
+}
+
+.photo-sticker__chrome {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.photo-sticker.is-selected > .photo-sticker__chrome::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 6px;
+  outline: 1.5px solid var(--ui-accent);
+}
+
+.photo-sticker__chrome > .letter-image__tools {
+  top: calc(100% + 14px);
+  right: auto;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.photo-sticker.is-selected .letter-image__tools,
+.photo-sticker.is-selected .letter-image__handle {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.photo-sticker .letter-image__handle--resize {
+  right: -13px;
+  bottom: -13px;
+}
+
+.photo-sticker .letter-image__handle--rotate {
+  top: -36px;
+}
+
+.photo-sticker:is(.is-moving, .is-resizing, .is-rotating) .letter-image__tools {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.photo-sticker.is-moving {
+  scale: 1.04;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .photo-sticker.is-placeable > .photo-sticker__frame {
+    cursor: grab;
+  }
+
+  .photo-sticker.is-moving,
+  .photo-sticker.is-moving * {
+    cursor: grabbing;
+  }
+}
+
+@media (pointer: coarse) {
+  .photo-sticker .letter-image__handle--resize {
+    right: -29px;
+    bottom: -29px;
+  }
+
+  .photo-sticker .letter-image__handle--rotate {
+    top: -29px;
+  }
+
+  .photo-sticker__chrome > .letter-image__tools {
+    top: calc(100% + 50px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-sticker {
+    transition: none;
+  }
+
+  .photo-sticker.is-moving {
     scale: none;
   }
 }

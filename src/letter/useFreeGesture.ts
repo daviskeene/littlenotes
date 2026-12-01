@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 
 import { flushSync } from 'react-dom';
 import type { Editor } from '@tiptap/core';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
-import { IMAGE_ATTRS } from '../core/model';
+import { IMAGE_ATTRS, STICKER_NODE } from '../core/model';
 import { anchorTop, columnWidth, commitImage, finePointer, LAYOUT_EVENT, liftImage, paperTop } from './freeLayout';
 import {
   clampFreeX,
@@ -13,6 +13,7 @@ import {
   settleRotation,
   type WidthBounds,
 } from './placement';
+import { stickColumnSticker } from './photoStickerEditing';
 import { phoneMaxStickerWidthAt, phoneStickerBounds, phoneStickerLeft, phoneStickerWidth } from './stickerPlacement';
 
 /** How far a pressed photo in the text must travel before it lifts off the page, in pixels. */
@@ -47,6 +48,12 @@ export interface FreeGeometry {
    * rule draws it, so what it writes back is what the writer saw.
    */
   narrow?: boolean;
+  /**
+   * How many times its stored size the object is drawn: above 1 or below it
+   * for a sticker in a collage on a phone (see `collage.ts`), 1 otherwise. A
+   * gesture converts the pointer's travel back to stored values by it.
+   */
+  scale?: number;
 }
 
 /** A pointer gesture in progress. Positions are client pixels unless named otherwise. */
@@ -57,6 +64,8 @@ interface Gesture {
   free: boolean;
   /** Placed by the phone rule for stickers, with `baseX` and `baseWidth` as drawn by it. */
   narrow: boolean;
+  /** Drawn scaled with a collage, where its anchor is not moved, since every length there is scaled. */
+  scaled: boolean;
   startX: number;
   startY: number;
   startScroll: number;
@@ -293,10 +302,12 @@ export function useFreeGesture({ editor, getPos, node }: Options) {
 
   const begin = (event: PointerEvent<HTMLElement>, kind: GestureKind) => {
     const view = editor.view;
-    const column = columnWidth(view);
+    const geo = geometry.current;
+    // The column a stored length is measured against, as drawn: a collage scales every length by its scale.
+    const scale = geo?.scale ?? 1;
+    const column = columnWidth(view) * scale;
     const pos = position();
     const frame = frameRef.current;
-    const geo = geometry.current;
     if (pos === null || !frame || !geo || column <= 0) return;
     event.preventDefault();
     event.stopPropagation();
@@ -313,6 +324,7 @@ export function useFreeGesture({ editor, getPos, node }: Options) {
       pointerId: event.pointerId,
       free: geo.drawnFree,
       narrow,
+      scaled: scale !== 1,
       startX: event.clientX,
       startY: event.clientY,
       startScroll: window.scrollY,
@@ -364,8 +376,26 @@ export function useFreeGesture({ editor, getPos, node }: Options) {
     const view = editor.view;
     const before = view.state.doc;
     if (pos !== null && g.moved) {
-      if (g.kind === 'move' && !g.free) liftImage(view, pos, g.live.x, g.live.y, true, true);
-      else if (g.kind === 'move') commitImage(view, pos, { [IMAGE_ATTRS.x]: g.live.x, [IMAGE_ATTRS.y]: g.live.y }, true, true);
+      const frame = frameRef.current;
+      const rect = frame?.getBoundingClientRect();
+      // A sticker let go on a photo is stuck onto it (see photoStickers.ts).
+      const stuck =
+        g.kind === 'move' &&
+        node.type.name === STICKER_NODE &&
+        frame !== null &&
+        rect !== undefined &&
+        frame.offsetWidth > 0 &&
+        stickColumnSticker(view, pos, {
+          cx: rect.left + rect.width / 2,
+          cy: rect.top + rect.height / 2,
+          width: frame.offsetWidth,
+          aspect: frame.offsetHeight / frame.offsetWidth,
+          rotate: g.live.rotate,
+        });
+      if (stuck) {
+        // The node is gone; its view is about to be removed.
+      } else if (g.kind === 'move' && !g.free) liftImage(view, pos, g.live.x, g.live.y, true, true);
+      else if (g.kind === 'move') commitImage(view, pos, { [IMAGE_ATTRS.x]: g.live.x, [IMAGE_ATTRS.y]: g.live.y }, !g.scaled, true);
       else if (g.kind === 'resize' && g.narrow)
         commitImage(view, pos, { [IMAGE_ATTRS.width]: g.live.width, [IMAGE_ATTRS.x]: g.baseX }, false, true);
       else if (g.kind === 'resize') commitImage(view, pos, { [IMAGE_ATTRS.width]: g.live.width }, false, true);

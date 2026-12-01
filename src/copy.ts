@@ -362,6 +362,8 @@ export const copy = {
     size: 'Sticker size',
     /** Accessible name for the handle that turns a selected sticker. */
     rotation: 'Sticker rotation',
+    /** Spoken value of the size handle of a sticker stuck on a photo, whose size is measured against the photo. */
+    photoSizeValue: (percent: number) => `${percent} percent of the photo’s width`,
     /** Accessible description of a selected sticker, naming the keys that place it. */
     keys: 'Use the arrow keys to move this sticker, comma or period to turn it, Shift for larger steps, the square brackets to send it backward or bring it forward, and Delete to remove it.',
     /** Names of the built-in stickers, keyed by sticker id; shown as tooltips and spoken as "{name} sticker". */

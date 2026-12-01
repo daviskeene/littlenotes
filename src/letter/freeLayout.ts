@@ -24,6 +24,7 @@ import {
   type StackItem,
   type WidthBounds,
 } from './placement';
+import { collageAt } from './collagePlugin';
 import { phoneStickerLeft, phoneStickerWidth, readSticker, STICKER_WIDTH_BOUNDS } from './stickerPlacement';
 
 /**
@@ -351,8 +352,9 @@ function handleFreeKey(view: EditorView, event: KeyboardEvent): boolean {
     lastKey = after instanceof NodeSelection ? { doc: view.state.doc, pos: after.from, at: now } : null;
   };
 
-  // A sticker on a phone is nudged from where the phone rule draws it (see `stickerPlacement.ts`).
-  const narrow = node.type.name === STICKER_NODE && !freeLayoutActive();
+  // A sticker on a phone is nudged from where the phone rule draws it (see `stickerPlacement.ts`), unless it is drawn in a collage.
+  const collage = freeLayoutActive() ? null : collageAt(view.state, pos);
+  const narrow = node.type.name === STICKER_NODE && !freeLayoutActive() && collage === null;
   const column = columnWidth(view);
   const shown = narrow ? phoneStickerWidth(width, column) : width;
   const nextX = (dx: number) =>
@@ -367,7 +369,8 @@ function handleFreeKey(view: EditorView, event: KeyboardEvent): boolean {
         [IMAGE_ATTRS.x]: nextX(dx),
         [IMAGE_ATTRS.y]: clampY(placement.y + dy),
       },
-      true,
+      // In a collage every length is scaled, so the anchor stays where it is.
+      collage === null,
       ownStep,
     );
   const rotate = (by: number) =>

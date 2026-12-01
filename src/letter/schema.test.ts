@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { JSONContent } from '@tiptap/core';
 import { findBodyProblem } from '../../server/schema';
-import { FREE_IMAGE_LIMITS, STICKER_IDS, STICKER_LIMITS } from '../core/model';
+import { FREE_IMAGE_LIMITS, PHOTO_STICKER_LIMITS, STICKER_IDS, STICKER_LIMITS } from '../core/model';
 import { letterContent, letterSchema } from './extensions';
 
 const HASH = 'a'.repeat(64);
@@ -192,5 +192,62 @@ describe('stickers on the server', () => {
   it('accepts a sticker created with only an id, once the schema fills its defaults', () => {
     const saved = letterSchema().nodeFromJSON(withSticker({ sticker: 'heart' })).toJSON() as JSONContent;
     expect(findBodyProblem(saved, new Set())).toBeNull();
+  });
+});
+
+describe('stickers on photos in a stored body', () => {
+  const photo = (stickers: unknown): JSONContent => ({
+    type: 'doc',
+    content: [{ type: 'letterImage', attrs: { hash: HASH, alt: '', width: 0.5, stickers } }],
+  });
+  const star = { sticker: 'goldStar', x: 0.9, y: -0.1, width: 0.15, rotate: 6, z: 0 };
+
+  it('accepts a photo with stickers at the edges of each range, and with none', () => {
+    const { edge, width, rotate, z } = PHOTO_STICKER_LIMITS;
+    expect(findBodyProblem(photo([]), new Set([HASH]))).toBeNull();
+    expect(findBodyProblem(photo([star]), new Set([HASH]))).toBeNull();
+    const edges = [
+      { ...star, x: -edge, y: 1 + edge, width: width.min, rotate: -rotate, z: 0 },
+      { ...star, x: 1 + edge, y: -edge, width: width.max, rotate, z },
+    ];
+    expect(findBodyProblem(photo(edges), new Set([HASH]))).toBeNull();
+  });
+
+  it('rejects stickers out of range, with missing or extra fields, unknown ids, or too many', () => {
+    const bad: unknown[] = [
+      { ...star, x: 1.6 },
+      { ...star, y: -0.51 },
+      { ...star, width: 0 },
+      { ...star, width: 1.2 },
+      { ...star, rotate: 90 },
+      { ...star, z: 1.5 },
+      { ...star, z: -1 },
+      { ...star, x: Number.NaN },
+      { ...star, x: '0.2' },
+      { ...star, sticker: 'unicorn' },
+      { ...star, host: 'elsewhere' },
+      { sticker: 'goldStar', x: 0, y: 0, width: 0.2, rotate: 0 },
+      null,
+      [star],
+    ];
+    for (const item of bad) expect(findBodyProblem(photo([item]), new Set([HASH]))).not.toBeNull();
+    expect(findBodyProblem(photo(star), new Set([HASH]))).not.toBeNull();
+    expect(findBodyProblem(photo('[]'), new Set([HASH]))).not.toBeNull();
+    const tooMany = Array.from({ length: PHOTO_STICKER_LIMITS.count + 1 }, () => star);
+    expect(findBodyProblem(photo(tooMany), new Set([HASH]))).not.toBeNull();
+  });
+
+  it('accepts whatever letterContent makes of hostile photo stickers', () => {
+    const hostile = photo([{ ...star, x: 99, y: -99, width: 50, rotate: 900, z: 1e9, extra: '<script>' }, { sticker: 'nope' }, 'x']);
+    const cleaned = letterContent(hostile);
+    expect(findBodyProblem(cleaned, new Set([HASH]))).toBeNull();
+    expect(cleaned.content?.[0].attrs?.stickers).toHaveLength(1);
+  });
+
+  it('round-trips a photo and its stickers through copy and paste markup', () => {
+    const schema = letterSchema();
+    const node = schema.nodeFromJSON(photo([star]).content![0]);
+    const spec = node.type.spec.toDOM?.(node) as [string, Record<string, string>];
+    expect(JSON.parse(spec[1]['data-stickers'])).toEqual([star]);
   });
 });

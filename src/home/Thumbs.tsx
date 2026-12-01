@@ -22,7 +22,8 @@ import { copy } from '../copy';
 import { embedFrame, isAllowedEmbed } from '../letter/embeds';
 import { embedCardStyle, embedFrameStyle } from '../letter/EmbedView';
 import { clampImageWidth } from '../letter/imageWidth';
-import { fitFreeWidth, readPlacement } from '../letter/placement';
+import { collageBlock, collageLayout, type CollagePlace } from '../letter/collage';
+import { clampFreeX, fitFreeWidth, readPlacement } from '../letter/placement';
 import { getTheme } from '../theme/themes';
 import { ThemeScope } from '../theme/ThemeScope';
 import { useFontsReady } from '../theme/useFontsReady';
@@ -37,7 +38,8 @@ import '../letter/letter.css';
  * title, body and photo rules shared with the editor and the reader) and that
  * screen's rules for narrow pages, then scaled down as a whole to the card.
  * Text wraps where it wraps on that phone and every photo lands where it
- * lands there. Stickers are left off (see thumbDoc.ts). A phone's sheet is close to a card's shape, so
+ * lands there, a collage of free photos keeping its arrangement as on that
+ * phone (see collage.ts). Stickers are left off (see thumbDoc.ts). A phone's sheet is close to a card's shape, so
  * the scale stays large enough for the title to read. The scale is the card's
  * sheet width over the phone's, which only a measurement can give, so one
  * observer keeps `--mini-k` on every miniature current as cards change size.
@@ -51,7 +53,7 @@ import '../letter/letter.css';
  * since the gallery itself may be on a wide screen.
  */
 const PHONE_SHEET = 374;
-/** Narrowest a free photo is drawn on a phone, where it sits in the text, as a fraction of the column (letter.css). */
+/** Narrowest a free photo is drawn on a phone where it sits in the text, as a fraction of the column (letter.css). */
 const PHONE_FREE_PHOTO = 0.72;
 const PHONE_PADDING = {
   card: { block: 40, inline: 22 },
@@ -177,6 +179,29 @@ function inline(node: JSONContent, key: number): ReactNode {
 
 interface MiniContext {
   assets: readonly AssetRef[];
+  /** Where each top-level block in a collage is drawn on a phone. */
+  collage: ReadonlyMap<JSONContent, CollagePlace>;
+}
+
+/** The collage place of each top-level block of `body`, by node, as a phone draws it, stickers included in the measure. */
+function collagePlaces(body: JSONContent, assets: readonly AssetRef[]): Map<JSONContent, CollagePlace> {
+  const nodes = body.content ?? [];
+  const aspect = (hash: string) => {
+    const asset = assets.find((entry) => entry.hash === hash);
+    return asset && asset.width > 0 ? asset.height / asset.width : undefined;
+  };
+  const layout = collageLayout(
+    nodes.map((node) => collageBlock(node.type ?? '', node.attrs, node.type === 'paragraph' && !node.content?.length, aspect)),
+  );
+  const places = new Map<JSONContent, CollagePlace>();
+  layout.forEach((place, i) => {
+    if (place) places.set(nodes[i], place);
+  });
+  return places;
+}
+
+function collageStyle(place: CollagePlace): CSSProperties {
+  return { '--ck': String(place.scale), '--cx': String(place.left) } as CSSProperties;
 }
 
 function children(node: JSONContent, ctx: MiniContext): ReactNode[] {
@@ -189,8 +214,17 @@ function block(node: JSONContent, key: number, ctx: MiniContext): ReactNode {
     case 'text':
     case 'hardBreak':
       return inline(node, key);
-    case 'paragraph':
-      return <p key={key}>{(node.content ?? []).map(inline)}</p>;
+    case 'paragraph': {
+      const place = ctx.collage.get(node);
+      // An empty line in a collage holds a line's height, as the editor's trailing break gives it, to make the collage's room.
+      return place ? (
+        <p key={key} data-collage="" style={collageStyle(place)}>
+          <br />
+        </p>
+      ) : (
+        <p key={key}>{(node.content ?? []).map(inline)}</p>
+      );
+    }
     case 'heading': {
       const level = node.attrs?.level === 1 ? 'h1' : node.attrs?.level === 2 ? 'h2' : 'h3';
       const Tag = level;
@@ -218,7 +252,26 @@ function block(node: JSONContent, key: number, ctx: MiniContext): ReactNode {
       const ratio = asset ? `${asset.width} / ${asset.height}` : undefined;
       const placement = readPlacement(node.attrs);
       const stored = clampImageWidth(node.attrs?.[IMAGE_ATTRS.width]);
-      // On a phone a free photo sits in the text at its anchor, at least most of the column wide (letter.css).
+      const place = placement.placement === 'free' ? ctx.collage.get(node) : undefined;
+      if (place) {
+        const width = fitFreeWidth(stored, aspect, placement.rotate);
+        const style = {
+          '--w': String(width),
+          '--x': String(clampFreeX(placement.x, width, aspect, placement.rotate)),
+          '--y': String(placement.y),
+          '--r': String(placement.rotate),
+          '--z': String(placement.z),
+          '--ratio': ratio ?? '4 / 3',
+        } as CSSProperties;
+        return (
+          <div key={key} className="letter-node" data-placement="free" data-collage="" style={collageStyle(place)}>
+            <div className="letter-image" data-placement="free" style={style}>
+              <MiniPhoto hash={hash} ratio={ratio} />
+            </div>
+          </div>
+        );
+      }
+      // Outside a collage, a free photo on a phone sits in the text at its anchor, at least most of the column wide (letter.css).
       const width =
         placement.placement === 'free' ? Math.max(fitFreeWidth(stored, aspect, placement.rotate), PHONE_FREE_PHOTO) : stored;
       const style = { '--w': String(width), '--ratio': ratio ?? '4 / 3' } as CSSProperties;
@@ -283,7 +336,8 @@ export function NoteThumb({ letter }: { letter: Letter }) {
   const fontsReady = useFontsReady(letter.theme);
   const doc = useMemo(() => thumbDoc(letter.body), [letter.body]);
   const surface = getTheme(letter.theme).surface.kind;
-  const ctx: MiniContext = { assets: letter.assets };
+  const collage = useMemo(() => collagePlaces(letter.body, letter.assets), [letter.body, letter.assets]);
+  const ctx: MiniContext = { assets: letter.assets, collage };
   const title = letter.title.trim();
   const from = letter.from.trim();
   return (
