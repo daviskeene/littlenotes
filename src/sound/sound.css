@@ -242,11 +242,6 @@
     filter 140ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* The triangle's visual centre sits left of its box. */
-.pl-mini__play {
-  translate: 1px 0;
-}
-
 .pl-mini__toggle[data-sounding='true'] .pl-mini__play,
 .pl-mini__toggle[data-sounding='false'] .pl-mini__pause {
   opacity: 0;
@@ -427,11 +422,6 @@
     opacity 140ms cubic-bezier(0.2, 0, 0, 1),
     transform 140ms cubic-bezier(0.2, 0, 0, 1),
     filter 140ms cubic-bezier(0.2, 0, 0, 1);
-}
-
-/* The triangle's visual centre sits left of its box. */
-.pl-song__play {
-  translate: 1px 0;
 }
 
 .pl-song__toggle:not([data-icon='pause']) .pl-song__pause,
@@ -699,10 +689,6 @@
     opacity 140ms cubic-bezier(0.2, 0, 0, 1),
     transform 140ms cubic-bezier(0.2, 0, 0, 1),
     filter 140ms cubic-bezier(0.2, 0, 0, 1);
-}
-
-.sd-cover__play {
-  translate: 1px 0;
 }
 
 .sd-cover[data-playing] .sd-cover__play,
