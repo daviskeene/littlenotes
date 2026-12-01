@@ -161,11 +161,12 @@ export const copy = {
     visibilityLabel: 'Who can open this note',
     openOptionLabel: 'Anyone with the link',
     passcodeOptionLabel: 'Passcode',
-    passcodeOptionDescription: 'Readers need a passcode you share separately.',
+    passcodeOptionDescription: 'Encrypted in your browser before sending. Readers need a passcode you share separately.',
     passcodeLabel: 'Passcode',
     passcodePlaceholder: 'Choose a passcode',
-    passcodeKeepPlaceholder: 'Leave blank to keep the current passcode',
-    passcodeRule: 'Use at least 4 characters.',
+    passcodeKeepPlaceholder: 'Enter passcode to re-encrypt this update',
+    passcodeRule: 'Use at least 4 characters, or generate a passphrase.',
+    generatePasscode: 'Generate passphrase',
     copyPasscode: 'Copy passcode',
     copyPasscodeFailed:
       'The passcode couldn’t be copied automatically, so copy it from the field above.',
@@ -203,6 +204,10 @@ export const copy = {
         'This note has already been taken down, so send it again if you’d like a new link.',
       unauthorized:
         'This browser doesn’t have permission to change this note, so load a backup here or update it from the browser where you sent it.',
+      rateLimited:
+        'Too many notes were sent from here recently, so wait a little while and try again.',
+      challengeFailed:
+        'Verification didn’t finish, so wait a moment or complete the check above and try again.',
       invalid:
         'Something in this note couldn’t be sent, such as a photo that’s no longer in this browser, so remove or replace it and try again.',
     },
@@ -456,10 +461,11 @@ export const copy = {
       'Sending a note to someone uploads a copy of it to a private storage bucket and gives you a unique, unindexed URL. Anyone with this link can open the note unless you choose to passcode protect it. Again, drafts stay local in your browser until you choose to send or update the note.',
     ],
 
-    /* Passcodes: server/crypto.ts hashPasscode (scrypt); server/handler.ts MAX_FAILURES, LOCKOUT_WINDOW_MS, getLetter. */
+    /* Passcodes: src/core/e2ee.ts (PBKDF2 + HKDF + AES-GCM); server/crypto.ts (scrypt); server/handler.ts (atomic lockout). */
     passcodeHeading: 'Passcodes',
     passcode: [
-      'Notes can be passcode protected if your note contains personal information that you’d only want the receiver to see. We never store the passcode you’ve chosen, only a scrambled form of it. Passcode-protected notes only display the theme, the author, and the date sent until the right passcode is entered.',
+      'Notes can be passcode protected if your note contains personal information that you’d only want the receiver to see. Passcode-protected notes are end-to-end encrypted in your browser before they’re uploaded, so not even the server can read their text or photos.',
+      'Your passcode never leaves your browser—only a derived key hash is stored on the server to guard against guessing. While a note is sealed, only the theme, sender name, and date sent are visible until the right passcode is entered. Your own browser (and any backup file you export) keeps your local draft and passcode so you can view or update it later.',
     ],
 
     /* Storage: server/letters.ts (meta, snapshot, assets); server/sweep.ts UNFINALIZED_TTL_MS. */

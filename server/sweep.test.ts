@@ -71,6 +71,30 @@ describe('sweepUnfinalized', () => {
 
     expect(await sweepUnfinalized(env.storage, env.clock.now)).toEqual({ deleted: [], orphaned: [] });
   });
+
+  it('skips reading metadata for already-finalised letters and cleans up pending markers', async () => {
+    const sent = await create();
+    expect(await env.storage.list('pending/')).toEqual([`pending/${sent.id}`]);
+    await uploadAndFinalize(sent.id, sent.editToken);
+    expect(await env.storage.list('pending/')).toEqual([]);
+
+    const reads: string[] = [];
+    const spyingStorage = {
+      get: (key: string) => {
+        reads.push(key);
+        return env.storage.get(key);
+      },
+      put: env.storage.put.bind(env.storage),
+      putIfMatch: env.storage.putIfMatch.bind(env.storage),
+      delete: env.storage.delete.bind(env.storage),
+      list: env.storage.list.bind(env.storage),
+    };
+    expect(await sweepUnfinalized(spyingStorage, env.clock.now + UNFINALIZED_TTL_MS + 1)).toEqual({
+      deleted: [],
+      orphaned: [],
+    });
+    expect(reads).toEqual([]);
+  });
 });
 
 describe('handleSweep', () => {

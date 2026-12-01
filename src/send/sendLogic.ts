@@ -36,6 +36,10 @@ export function sendFailure(error: unknown, context: { online: boolean }): SendF
       return result(copy.send.errors.alreadyTakenDown, { forgetSent: true });
     case 'forbidden':
       return result(copy.send.errors.unauthorized, { offerBackup: true });
+    case 'challenge_failed':
+      return result(copy.send.errors.challengeFailed);
+    case 'rate_limited':
+      return result(copy.send.errors.rateLimited);
     case 'invalid':
       return result(copy.send.errors.invalid);
     case 'wrong_passcode':

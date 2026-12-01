@@ -31,11 +31,14 @@ function bundledShell(): Promise<string> {
  */
 async function fetchedShell(request: Request): Promise<string> {
   const headers: Record<string, string> = {};
+  const vercelUrl = process.env.VERCEL_URL;
+  const origin = vercelUrl ? `https://${vercelUrl}` : publicOrigin(request);
   const cookie = request.headers.get('cookie');
   if (cookie) headers.cookie = cookie;
   const bypass = process.env.VERCEL_AUTOMATION_BYPASS_SECRET;
-  if (bypass) headers['x-vercel-protection-bypass'] = bypass;
-  const response = await fetch(`${publicOrigin(request)}/index.html`, { headers, redirect: 'manual' });
+  // Only send the deployment bypass secret to Vercel's own deployment host, never to an untrusted Host header.
+  if (bypass && vercelUrl) headers['x-vercel-protection-bypass'] = bypass;
+  const response = await fetch(`${origin}/index.html`, { headers, redirect: 'manual' });
   if (!response.ok) throw new Error(`Fetching index.html returned ${response.status}.`);
   return response.text();
 }

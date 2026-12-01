@@ -1,12 +1,14 @@
 import { safeEqual } from './crypto.js';
 import { BASE_HEADERS } from './http.js';
-import { deleteLetter, metaKey, readMeta } from './letters.js';
+import { deleteLetter, metaKey, PENDING_PREFIX, pendingKey, readMeta, snapshotKey } from './letters.js';
 import type { Storage } from './storage.js';
 
 /** A letter that was created but never finalised is deleted once it is this old. */
 export const UNFINALIZED_TTL_MS = 24 * 60 * 60 * 1000;
 
 const LETTER_KEY = /^letters\/([A-Za-z0-9_-]{22})\//;
+const PENDING_KEY = /^pending\/([A-Za-z0-9_-]{22})$/;
+const CONCURRENCY = 10;
 
 export interface SweepResult {
   /** Ids of letters removed because they were never finalised in time. */
@@ -15,29 +17,62 @@ export interface SweepResult {
   orphaned: string[];
 }
 
+async function runPool<T>(items: T[], limit: number, worker: (item: T) => Promise<void>): Promise<void> {
+  let index = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (index < items.length) {
+      const current = items[index];
+      index += 1;
+      await worker(current);
+    }
+  });
+  await Promise.all(runners);
+}
+
 /**
  * Deletes letters that were reserved but never published within
  * UNFINALIZED_TTL_MS, along with any leftover objects of a letter whose
- * metadata is gone (for example after an interrupted delete). Safe to run
- * repeatedly or concurrently: each step only removes things that are already
- * eligible.
+ * metadata is gone (for example after an interrupted delete).
+ *
+ * Published letters always have `snapshot.json`, so they are skipped straight
+ * from the key listing without fetching their metadata — keeping sweep cost
+ * proportional to unfinalised/orphaned letters rather than total published
+ * letters. Safe to run repeatedly or concurrently.
  */
 export async function sweepUnfinalized(storage: Storage, now: number = Date.now()): Promise<SweepResult> {
+  const [pendingKeys, letterKeys] = await Promise.all([storage.list(PENDING_PREFIX), storage.list('letters/')]);
+
   const ids = new Set<string>();
   const withMeta = new Set<string>();
-  for (const key of await storage.list('letters/')) {
+  const withSnapshot = new Set<string>();
+  const pendingIds = new Set<string>();
+
+  for (const key of pendingKeys) {
+    const match = PENDING_KEY.exec(key);
+    if (match) pendingIds.add(match[1]);
+  }
+  for (const key of letterKeys) {
     const match = LETTER_KEY.exec(key);
     if (!match) continue;
-    ids.add(match[1]);
-    if (key === metaKey(match[1])) withMeta.add(match[1]);
+    const id = match[1];
+    ids.add(id);
+    if (key === metaKey(id)) withMeta.add(id);
+    else if (key === snapshotKey(id)) withSnapshot.add(id);
   }
 
   const result: SweepResult = { deleted: [], orphaned: [] };
-  for (const id of ids) {
+
+  // Clean up any stale pending markers whose letter was already finalised or deleted.
+  const staleMarkers = [...pendingIds].filter((id) => withSnapshot.has(id) || !ids.has(id));
+  await runPool(staleMarkers, CONCURRENCY, (id) => storage.delete(pendingKey(id)));
+
+  // Only inspect letters without a snapshot: orphaned objects (no meta) or unfinalised drafts.
+  const candidates = [...ids].filter((id) => !withSnapshot.has(id));
+  await runPool(candidates, CONCURRENCY, async (id) => {
     if (!withMeta.has(id)) {
       await deleteLetter(storage, id);
       result.orphaned.push(id);
-      continue;
+      return;
     }
     let meta;
     try {
@@ -45,7 +80,7 @@ export async function sweepUnfinalized(storage: Storage, now: number = Date.now(
     } catch (error) {
       // Unreadable metadata is left for a person to look at rather than deleted on a guess.
       console.error(`Sweep skipped letter ${id}`, error);
-      continue;
+      return;
     }
     if (!meta) {
       await deleteLetter(storage, id);
@@ -54,7 +89,8 @@ export async function sweepUnfinalized(storage: Storage, now: number = Date.now(
       await deleteLetter(storage, id);
       result.deleted.push(id);
     }
-  }
+  });
+
   return result;
 }
 

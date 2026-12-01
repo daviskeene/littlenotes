@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useReducer, useState, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { copy } from '../copy';
 import { isAssetHash, type AssetResolver } from '../core/model';
-import { fetchLetter, openLetter, RemoteError, remoteAssetUrl } from '../core/remote';
+import { fetchLetter, fetchRemoteAsset, openLetter, RemoteError, remoteAssetUrl } from '../core/remote';
 import { navigate } from '../core/route';
 import { Button } from '../ui/Button';
 import { unlockAudio } from '../sound/previewAudio';
@@ -97,12 +97,50 @@ export default function ReadView({ remoteId }: ReadViewProps) {
   }, [attempt]);
 
   const accessToken = state.status === 'open' ? state.accessToken : undefined;
+  const encKey = state.status === 'open' ? state.encKey : undefined;
+  const assetMap = state.status === 'open' ? state.assetMap : undefined;
+  const openAssets = state.status === 'open' ? state.snapshot.assets : undefined;
+
+  // Private assets are fetched with an Authorization header (and decrypted when E2EE)
+  // into cached object URLs that are revoked when this view unmounts or resets.
+  const objectUrlCache = useRef(new Map<string, Promise<string>>());
+  const createdUrls = useRef<string[]>([]);
+
+  useEffect(() => {
+    const cache = objectUrlCache.current;
+    const urls = createdUrls.current;
+    return () => {
+      cache.clear();
+      for (const url of urls.splice(0)) URL.revokeObjectURL(url);
+    };
+  }, [remoteId, accessToken, encKey]);
+
   const resolveAsset = useMemo<AssetResolver>(
     () => async (hash) => {
       if (!isAssetHash(hash)) throw new Error('Not an image in this note.');
-      return remoteAssetUrl(remoteId, hash, accessToken);
+      if (!accessToken) return remoteAssetUrl(remoteId, hash);
+
+      const cached = objectUrlCache.current.get(hash);
+      if (cached) return cached;
+
+      const mime = openAssets?.find((asset) => asset.hash === hash)?.mime ?? 'image/webp';
+      const pending = fetchRemoteAsset(remoteId, hash, {
+        accessToken,
+        mime,
+        encKey,
+        cipherHash: assetMap?.[hash],
+      }).then((blob) => {
+        const url = URL.createObjectURL(blob);
+        createdUrls.current.push(url);
+        return url;
+      });
+      objectUrlCache.current.set(hash, pending);
+      pending.catch(() => {
+        if (objectUrlCache.current.get(hash) === pending) objectUrlCache.current.delete(hash);
+      });
+      return pending;
     },
-    [remoteId, accessToken],
+    [remoteId, accessToken, encKey, assetMap, openAssets],
   );
 
   const submitPasscode = async () => {
@@ -112,8 +150,14 @@ export default function ReadView({ remoteId }: ReadViewProps) {
     unlockAudio();
     dispatch({ type: 'passcodeSubmitted' });
     try {
-      const result = await openLetter(remoteId, passcode);
-      dispatch({ type: 'passcodeAccepted', snapshot: result.snapshot, accessToken: result.accessToken });
+      const result = await openLetter(remoteId, passcode, state.encryption);
+      dispatch({
+        type: 'passcodeAccepted',
+        snapshot: result.snapshot,
+        accessToken: result.accessToken,
+        encKey: result.encKey,
+        assetMap: result.assetMap,
+      });
     } catch (error) {
       dispatch({
         type: 'passcodeRejected',

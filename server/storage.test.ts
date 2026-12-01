@@ -14,15 +14,30 @@ afterEach(async () => {
 });
 
 describe('FileStorage', () => {
-  it('round-trips objects with their content type', async () => {
+  it('round-trips objects with their content type and etag', async () => {
     await env.storage.put('letters/a/meta.json', '{"x":1}', 'application/json');
     await env.storage.put('letters/a/assets/ff', new Uint8Array([1, 2, 3]), 'image/png');
-    expect(await env.storage.get('letters/a/assets/ff')).toEqual({
+    const obj = await env.storage.get('letters/a/assets/ff');
+    expect(obj).toMatchObject({
       body: new Uint8Array([1, 2, 3]),
       contentType: 'image/png',
     });
+    expect(obj?.etag).toBeTruthy();
     expect(new TextDecoder().decode((await env.storage.get('letters/a/meta.json'))!.body)).toBe('{"x":1}');
     expect(await env.storage.get('letters/a/missing')).toBeNull();
+  });
+
+  it('supports conditional putIfMatch and rejects stale etags', async () => {
+    await env.storage.put('letters/a/meta.json', '{"count":0}', 'application/json');
+    const first = (await env.storage.get('letters/a/meta.json'))!;
+    expect(await env.storage.putIfMatch('letters/a/meta.json', '{"count":1}', 'application/json', first.etag!)).toBe(
+      true,
+    );
+    // Reusing the old etag fails atomically.
+    expect(await env.storage.putIfMatch('letters/a/meta.json', '{"count":2}', 'application/json', first.etag!)).toBe(
+      false,
+    );
+    expect(new TextDecoder().decode((await env.storage.get('letters/a/meta.json'))!.body)).toBe('{"count":1}');
   });
 
   it('lists by prefix and deletes', async () => {
@@ -88,7 +103,13 @@ describe('R2Storage', () => {
       if (request.method === 'GET') {
         return url.pathname.endsWith('/missing')
           ? new Response('', { status: 404 })
-          : new Response(new Uint8Array([7]), { status: 200, headers: { 'Content-Type': 'image/png' } });
+          : new Response(new Uint8Array([7]), {
+              status: 200,
+              headers: { 'Content-Type': 'image/png', ETag: '"etag-1"' },
+            });
+      }
+      if (request.method === 'PUT' && request.headers.get('If-Match') === '"stale"') {
+        return new Response('', { status: 412 });
       }
       return new Response(request.method === 'DELETE' ? null : '', { status: request.method === 'DELETE' ? 204 : 200 });
     };
@@ -104,7 +125,13 @@ describe('R2Storage', () => {
       type: 'image/png',
     });
     expect(seen[0].auth).toMatch(/^AWS4-HMAC-SHA256 Credential=AKID\/\d{8}\/auto\/s3\/aws4_request/);
-    expect(await storage.get('letters/a/assets/ff')).toEqual({ body: new Uint8Array([7]), contentType: 'image/png' });
+    expect(await storage.get('letters/a/assets/ff')).toEqual({
+      body: new Uint8Array([7]),
+      contentType: 'image/png',
+      etag: '"etag-1"',
+    });
+    expect(await storage.putIfMatch('letters/a/meta.json', '{}', 'application/json', '"etag-1"')).toBe(true);
+    expect(await storage.putIfMatch('letters/a/meta.json', '{}', 'application/json', '"stale"')).toBe(false);
     expect(await storage.get('letters/a/missing')).toBeNull();
     await storage.delete('letters/a/assets/ff');
     expect(await storage.list('letters/')).toEqual(['letters/a/meta.json', 'letters/a/b&c']);

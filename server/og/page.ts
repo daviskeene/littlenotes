@@ -56,6 +56,7 @@ export async function loadPreview(storage: Storage, id: string): Promise<NotePre
   const meta = await readMeta(storage, id);
   if (!meta || meta.finalizedAt === null) return null;
   if (meta.preview) return notePreview(meta.preview.from, meta.preview.theme);
+  if (meta.encryption) return null;
   const object = await storage.get(snapshotKey(id));
   if (!object) return null;
   const snapshot = parseSnapshot(JSON.parse(new TextDecoder().decode(object.body)));

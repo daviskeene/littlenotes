@@ -13,7 +13,14 @@ const snapshot: LetterSnapshot = {
   theme: 'plain',
 };
 
-const sealed: ReaderState = { status: 'sealed', from: 'Ana', theme: 'afterhours', sentAt: 1700, attempt: { kind: 'idle' } };
+const sealed: ReaderState = {
+  status: 'sealed',
+  from: 'Ana',
+  theme: 'afterhours',
+  sentAt: 1700,
+  encryption: null,
+  attempt: { kind: 'idle' },
+};
 
 describe('lockoutMinutes', () => {
   it('rounds up to whole minutes and never shows fewer than one', () => {
@@ -45,7 +52,7 @@ describe('readerReducer loading', () => {
     expect(
       readerReducer(initialReaderState, {
         type: 'loaded',
-        letter: { locked: true, from: 'Ana', theme: 'afterhours', sentAt: 1700 },
+        letter: { locked: true, from: 'Ana', theme: 'afterhours', sentAt: 1700, encryption: null },
       }),
     ).toEqual(sealed);
   });
@@ -63,7 +70,10 @@ describe('readerReducer loading', () => {
   it('ignores a late load result once the letter has moved on', () => {
     const open: ReaderState = { status: 'open', snapshot };
     expect(
-      readerReducer(open, { type: 'loaded', letter: { locked: true, from: 'x', theme: 'plain', sentAt: null } }),
+      readerReducer(open, {
+        type: 'loaded',
+        letter: { locked: true, from: 'x', theme: 'plain', sentAt: null, encryption: null },
+      }),
     ).toBe(open);
     expect(readerReducer(open, { type: 'loadFailed', code: 'unavailable' })).toBe(open);
   });
