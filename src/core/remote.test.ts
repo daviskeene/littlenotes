@@ -1,4 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  E2EE_VERSION,
+  KDF_MIN_ITERATIONS,
+  derivePasscodeKeys,
+  encryptAssetBytes,
+  encryptLetterPayload,
+  isEncryptedSnapshot,
+  isEncryptionParams,
+  newEncryptionSalt,
+  sha256HexBytes,
+} from './e2ee';
 import { newLetter, type AssetRef, type Letter, type LetterSnapshot } from './model';
 
 const assets = new Map<string, Blob>();
@@ -10,6 +21,7 @@ const {
   RemoteError,
   createLetter,
   fetchLetter,
+  fetchRemoteAsset,
   openLetter,
   remoteAssetUrl,
   sendLetter,
@@ -81,45 +93,113 @@ describe('requests', () => {
     });
   });
 
-  it('reads a sealed letter\'s send time only when it is a usable timestamp', async () => {
+  it("reads a sealed letter's send time only when it is a usable timestamp", async () => {
     for (const sentAt of ['1700', -1, Number.POSITIVE_INFINITY, null]) {
       respond = () => json(200, { locked: true, from: 'Ana', theme: 'afterhours', sentAt });
-      expect(await fetchLetter('abc')).toEqual({ locked: true, from: 'Ana', theme: 'afterhours', sentAt: null });
+      expect(await fetchLetter('abc')).toEqual({
+        locked: true,
+        from: 'Ana',
+        theme: 'afterhours',
+        sentAt: null,
+        encryption: null,
+      });
     }
   });
 
-  it('distinguishes open and locked letters', async () => {
+  it('distinguishes open, legacy locked, and E2EE locked letters', async () => {
     respond = () => json(200, { locked: false, snapshot });
     expect(await fetchLetter('abc')).toEqual({ locked: false, snapshot });
+
     respond = () => json(200, { locked: true, from: 'Ana', theme: 'afterhours', sentAt: 1700 });
-    expect(await fetchLetter('abc')).toEqual({ locked: true, from: 'Ana', theme: 'afterhours', sentAt: 1700 });
-    respond = () => json(200, { locked: true, from: 'Ana' });
-    expect(await fetchLetter('abc')).toEqual({ locked: true, from: 'Ana', theme: 'plain', sentAt: null });
+    expect(await fetchLetter('abc')).toEqual({
+      locked: true,
+      from: 'Ana',
+      theme: 'afterhours',
+      sentAt: 1700,
+      encryption: null,
+    });
+
+    const encryption = { version: E2EE_VERSION, salt: newEncryptionSalt(), iterations: KDF_MIN_ITERATIONS };
+    respond = () => json(200, { locked: true, from: 'Ana', theme: 'afterhours', sentAt: 1700, encryption });
+    expect(await fetchLetter('abc')).toEqual({
+      locked: true,
+      from: 'Ana',
+      theme: 'afterhours',
+      sentAt: 1700,
+      encryption,
+    });
   });
 
   it('draws a sealed or open letter that names a retired theme in its successor', async () => {
     respond = () => json(200, { locked: true, from: 'Ana', theme: 'night', sentAt: 1700 });
-    expect(await fetchLetter('abc')).toEqual({ locked: true, from: 'Ana', theme: 'afterhours', sentAt: 1700 });
+    expect(await fetchLetter('abc')).toEqual({
+      locked: true,
+      from: 'Ana',
+      theme: 'afterhours',
+      sentAt: 1700,
+      encryption: null,
+    });
     respond = () => json(200, { locked: false, snapshot: { ...snapshot, theme: 'fizz' } });
     expect(await fetchLetter('abc')).toEqual({ locked: false, snapshot: { ...snapshot, theme: 'riso' } });
   });
 
-  it('opens a passcode letter', async () => {
+  it('opens a legacy plaintext passcode letter', async () => {
     respond = () => json(200, { snapshot, accessToken: 'acc' });
-    expect(await openLetter('abc', '1234')).toEqual({ snapshot, accessToken: 'acc' });
+    expect(await openLetter('abc', '1234', null)).toEqual({ snapshot, accessToken: 'acc' });
     expect(calls[0]).toMatchObject({ url: '/api/letters/abc/open', method: 'POST', body: { passcode: '1234' } });
   });
 
-  it('builds asset URLs with an optional access token', () => {
+  it('opens and decrypts an E2EE passcode letter and fetches encrypted assets with Authorization header', async () => {
+    const encryption = { version: E2EE_VERSION, salt: newEncryptionSalt(), iterations: KDF_MIN_ITERATIONS };
+    const { authKey, encKey } = await derivePasscodeKeys('cedar-lantern-meadow-fern', encryption);
+    const plainBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+    const plainHash = await sha256HexBytes(plainBytes);
+    const cipherBytes = await encryptAssetBytes(encKey, 'abc', plainHash, plainBytes);
+    const cipherHash = await sha256HexBytes(cipherBytes);
+    const snapWithAsset: LetterSnapshot = {
+      ...snapshot,
+      assets: [{ hash: plainHash, mime: 'image/png', bytes: plainBytes.byteLength, width: 1, height: 1 }],
+    };
+    const encryptedSnapshot = await encryptLetterPayload(encKey, 'abc', {
+      snapshot: snapWithAsset,
+      assetMap: { [plainHash]: cipherHash },
+    });
+
+    respond = () => json(200, { encryptedSnapshot, accessToken: 'acc' });
+    const opened = await openLetter('abc', 'cedar-lantern-meadow-fern', encryption);
+    expect(calls[0]).toMatchObject({
+      url: '/api/letters/abc/open',
+      method: 'POST',
+      body: { passcode: authKey },
+    });
+    expect(opened.snapshot).toEqual(snapWithAsset);
+    expect(opened.accessToken).toBe('acc');
+    expect(opened.assetMap).toEqual({ [plainHash]: cipherHash });
+    expect(opened.encKey).toBeDefined();
+
+    respond = () => new Response(cipherBytes, { status: 200, headers: { 'Content-Type': 'application/octet-stream' } });
+    const blob = await fetchRemoteAsset('abc', plainHash, {
+      accessToken: 'acc',
+      mime: 'image/png',
+      encKey: opened.encKey,
+      cipherHash,
+    });
+    expect(calls[1]).toMatchObject({
+      url: `/api/letters/abc/assets/${cipherHash}`,
+      method: 'GET',
+      headers: { Authorization: 'Bearer acc' },
+    });
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(plainBytes);
+  });
+
+  it('builds public asset URLs without query tokens', () => {
     expect(remoteAssetUrl('abc', 'ff')).toBe('/api/letters/abc/assets/ff');
-    expect(remoteAssetUrl('abc', 'ff', 'a b')).toBe('/api/letters/abc/assets/ff?t=a%20b');
   });
 });
 
 describe('errors', () => {
   it('carries the code and retry delay from the error body', async () => {
-    respond = () =>
-      json(429, { error: { code: 'locked_out', message: 'Wait', retryAfterSeconds: 30 } });
+    respond = () => json(429, { error: { code: 'locked_out', message: 'Wait', retryAfterSeconds: 30 } });
     const error = await openLetter('abc', '0000').catch((e: unknown) => e);
     expect(error).toBeInstanceOf(RemoteError);
     expect(error).toMatchObject({ code: 'locked_out', retryAfterSeconds: 30, message: 'Wait' });
@@ -155,14 +235,16 @@ describe('sendLetter', () => {
     return json(200, { ok: true });
   }
 
-  it('creates, uploads each image, then finalises', async () => {
+  it('encrypts passcode letters end-to-end before uploading images and finalising', async () => {
     respond = routes;
     assets.set(hash, new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }));
-    const letter: Letter = { ...newLetter(), title: 'Hello', assets: [asset] };
+    const letter: Letter = { ...newLetter(), title: 'Secret Hello', from: 'Ana', assets: [asset] };
     const progress: string[] = [];
 
-    const sent = await sendLetter(letter, { visibility: 'passcode', passcode: 'open sesame' }, (p) =>
-      progress.push(`${p.stage}:${p.uploaded}/${p.total}`),
+    const sent = await sendLetter(
+      letter,
+      { visibility: 'passcode', passcode: 'open sesame', turnstileToken: 'ts-tok' },
+      (p) => progress.push(`${p.stage}:${p.uploaded}/${p.total}`),
     );
 
     expect(sent).toMatchObject({
@@ -171,53 +253,107 @@ describe('sendLetter', () => {
       visibility: 'passcode',
       passcode: 'open sesame',
     });
-    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([
-      'POST /api/letters',
-      `PUT /api/letters/r1/assets/${hash}`,
-      'PUT /api/letters/r1',
-    ]);
-    expect(calls[0].body).toEqual({ visibility: 'passcode', passcode: 'open sesame' });
-    expect(calls[1].headers).toMatchObject({ 'Content-Type': 'image/png', Authorization: 'Bearer tok' });
-    expect(calls[2].body).toMatchObject({
-      visibility: 'passcode',
-      passcode: 'open sesame',
-      snapshot: { title: 'Hello', assets: [asset], sentAt: sent.sentAt },
+    expect(sent.kdfSalt).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    expect(sent.kdfIterations).toBeGreaterThanOrEqual(KDF_MIN_ITERATIONS);
+
+    expect(calls.map((c) => c.method)).toEqual(['POST', 'PUT', 'PUT']);
+    expect(calls[0].url).toBe('/api/letters');
+    const createBody = calls[0].body as Record<string, unknown>;
+    expect(createBody.visibility).toBe('passcode');
+    expect(createBody.turnstileToken).toBe('ts-tok');
+    // Raw passcode never sent to the server.
+    expect(createBody.passcode).not.toBe('open sesame');
+    expect(createBody.passcode).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(isEncryptionParams(createBody.encryption)).toBe(true);
+
+    // Uploaded asset is ciphertext under cipherHash, not plaintext hash.
+    expect(calls[1].url).not.toContain(hash);
+    expect(calls[1].headers).toMatchObject({
+      'Content-Type': 'application/octet-stream',
+      Authorization: 'Bearer tok',
     });
+
+    // Finalise carries encryptedSnapshot + preview only, never plaintext title.
+    const finBody = calls[2].body as Record<string, unknown>;
+    expect(JSON.stringify(finBody)).not.toContain('Secret Hello');
+    expect(isEncryptedSnapshot(finBody.encryptedSnapshot)).toBe(true);
+    expect(finBody.preview).toEqual({ from: 'Ana', theme: 'plain', sentAt: sent.sentAt });
     expect(progress).toEqual(['creating:0/1', 'uploading:0/1', 'finalizing:1/1']);
   });
 
-  it('updates the existing remote letter on a later send', async () => {
+  it('sends X-Reset-Pending on the first asset upload of an update only', async () => {
     respond = routes;
+    const hash2 = 'b'.repeat(64);
+    const asset2: AssetRef = { hash: hash2, mime: 'image/png', bytes: 3, width: 1, height: 1 };
+    assets.set(hash, new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' }));
+    assets.set(hash2, new Blob([new Uint8Array([4, 5, 6])], { type: 'image/png' }));
+
+    const salt = newEncryptionSalt();
     const letter: Letter = {
       ...newLetter(),
-      sent: { remoteId: 'old', editToken: 'secret', visibility: 'passcode', sentAt: 1 },
+      assets: [asset, asset2],
+      sent: {
+        remoteId: 'old',
+        editToken: 'secret',
+        visibility: 'passcode',
+        sentAt: 1,
+        passcode: 'first',
+        kdfSalt: salt,
+        kdfIterations: KDF_MIN_ITERATIONS,
+      },
     };
     await sendLetter(letter, { visibility: 'passcode' });
-    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['PUT /api/letters/old']);
-    expect(calls[0].body).not.toHaveProperty('passcode');
+    expect(calls[0].headers['X-Reset-Pending']).toBe('1');
+    expect(calls[1].headers['X-Reset-Pending']).toBeUndefined();
   });
 
-  it('remembers the passcode in force after an update', async () => {
+  it('reuses salt and omits passcode when updating an E2EE letter with the same passcode', async () => {
     respond = routes;
-    const base = { remoteId: 'old', editToken: 'secret', sentAt: 1 };
-    const kept = await sendLetter(
-      { ...newLetter(), sent: { ...base, visibility: 'passcode', passcode: 'first' } },
-      { visibility: 'passcode' },
-    );
-    expect(kept.passcode).toBe('first');
+    const salt = newEncryptionSalt();
+    const letter: Letter = {
+      ...newLetter(),
+      sent: {
+        remoteId: 'old',
+        editToken: 'secret',
+        visibility: 'passcode',
+        sentAt: 1,
+        passcode: 'first',
+        kdfSalt: salt,
+        kdfIterations: KDF_MIN_ITERATIONS,
+      },
+    };
+    const updated = await sendLetter(letter, { visibility: 'passcode' });
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['PUT /api/letters/old']);
+    expect(calls[0].body).not.toHaveProperty('passcode');
+    expect(updated.kdfSalt).toBe(salt);
+    expect(updated.passcode).toBe('first');
+  });
+
+  it('rotates salt and authKey when the passcode changes, and clears both when switching to link', async () => {
+    respond = routes;
+    const salt = newEncryptionSalt();
+    const base = {
+      remoteId: 'old',
+      editToken: 'secret',
+      sentAt: 1,
+      kdfSalt: salt,
+      kdfIterations: KDF_MIN_ITERATIONS,
+    };
 
     const changed = await sendLetter(
       { ...newLetter(), sent: { ...base, visibility: 'passcode', passcode: 'first' } },
       { visibility: 'passcode', passcode: 'second' },
     );
     expect(changed.passcode).toBe('second');
-    expect(calls[calls.length - 1].body).toMatchObject({ passcode: 'second' });
+    expect(changed.kdfSalt).not.toBe(salt);
+    expect(calls[calls.length - 1].body).toHaveProperty('passcode');
 
     const opened = await sendLetter(
       { ...newLetter(), sent: { ...base, visibility: 'passcode', passcode: 'first' } },
       { visibility: 'link' },
     );
     expect(opened).not.toHaveProperty('passcode');
+    expect(opened).not.toHaveProperty('kdfSalt');
   });
 
   it('leaves the passcode off link letters', async () => {

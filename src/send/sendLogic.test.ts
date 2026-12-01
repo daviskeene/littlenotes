@@ -11,6 +11,8 @@ describe('sendFailure', () => {
     too_large: copy.send.errors.tooLarge,
     not_found: copy.send.errors.alreadyTakenDown,
     forbidden: copy.send.errors.unauthorized,
+    challenge_failed: copy.send.errors.challengeFailed,
+    rate_limited: copy.send.errors.rateLimited,
     invalid: copy.send.errors.invalid,
     unavailable: copy.send.errors.serverUnavailable,
     wrong_passcode: copy.send.errors.serverUnavailable,

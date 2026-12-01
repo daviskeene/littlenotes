@@ -1,10 +1,18 @@
 import {
+  ENCRYPTED_ASSET_OVERHEAD,
+  isEncryptedSnapshot,
+  isEncryptionParams,
+  type EncryptedSnapshot,
+  type EncryptionParams,
+} from '../src/core/e2ee.js';
+import {
   LIMITS,
   isAssetHash,
   parseSnapshot,
   type LetterSnapshot,
   type Visibility,
 } from '../src/core/model.js';
+import { resolveThemeId } from '../src/theme/ids.js';
 import {
   LETTER_ID_PATTERN,
   hashPasscode,
@@ -17,19 +25,27 @@ import {
   verifyPasscode,
 } from './crypto.js';
 import { ApiError, BASE_HEADERS, errorResponse, json, readBody, readJson } from './http.js';
-import { isImageType, matchesSignature, mediaType } from './images.js';
+import { isImageType, matchesSignature, mediaType, type ImageType } from './images.js';
 import {
+  ENCRYPTED_ASSET_MIME,
+  PREVIEW_FROM_MAX,
   assetKey,
   assetPrefix,
   deleteLetter,
-  PREVIEW_FROM_MAX,
+  pendingKey,
   readMeta,
+  readMetaWithEtag,
   snapshotKey,
   writeMeta,
+  writeMetaIfMatch,
   type LetterMeta,
+  type LetterPreview,
+  type StoredAssetMime,
 } from './letters.js';
+import { IP_LIMITS, clientIp, clientIpKey, type RateLimiter } from './rate-limit.js';
 import { findBodyProblem, findSoundtrackProblem, findThemeProblem } from './schema.js';
 import type { Storage } from './storage.js';
+import type { TurnstileVerifier } from './turnstile.js';
 
 /**
  * The letters API described at the top of `src/core/remote.ts`, as one
@@ -39,8 +55,12 @@ import type { Storage } from './storage.js';
 
 export interface Env {
   storage: Storage;
-  /** HMAC key for passcode-letter access tokens. */
+  /** HMAC key for passcode-letter access tokens and hashed rate-limit keys. */
   tokenSecret: string;
+  /** Optional Upstash/memory rate limiter for IP throttling and atomic Redis passcode lockout. */
+  rateLimiter?: RateLimiter;
+  /** Optional Cloudflare Turnstile verifier required on `POST /api/letters` when configured. */
+  turnstile?: TurnstileVerifier;
   /** Clock in epoch milliseconds; tests replace it. */
   now?: () => number;
 }
@@ -50,12 +70,16 @@ export const MAX_FAILURES = 5;
 export const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
 /** How long an access token from a correct passcode keeps a letter's images loadable. */
 export const ACCESS_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
-/** Largest snapshot accepted, measured as its JSON. */
+/** Largest plaintext snapshot accepted, measured as its JSON. */
 export const SNAPSHOT_JSON_BYTES = 512 * 1024;
+/** Largest encrypted snapshot envelope (base64url expansion of 512 KB + asset map). */
+const ENCRYPTED_SNAPSHOT_BYTES = Math.ceil(SNAPSHOT_JSON_BYTES * 1.4) + 16 * 1024;
 /** Request bodies are capped before parsing: small for create and open, room for a full snapshot on finalise. */
-const SMALL_JSON_BYTES = 4 * 1024;
+const SMALL_JSON_BYTES = 8 * 1024;
 const FINALIZE_JSON_BYTES = 1024 * 1024;
 const PASSCODE_MAX_LENGTH = 256;
+/** Max compare-and-swap retries on `meta.json` when reserving a passcode attempt without Redis. */
+const LOCKOUT_CAS_RETRIES = 3;
 
 const ok = (): Response => json(200, { ok: true });
 
@@ -104,7 +128,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (rest.length === 3 && rest[1] === 'assets') {
     const hash = rest[2];
-    if (method === 'GET') return getAsset(url, id, hash, env);
+    if (method === 'GET') return getAsset(request, id, hash, env);
     if (method === 'PUT') return uploadAsset(request, id, hash, env);
     methodNotAllowed();
   }
@@ -135,7 +159,7 @@ function parseVisibility(value: unknown): Visibility {
   throw new ApiError('invalid', 'Visibility must be "link" or "passcode".');
 }
 
-/** The passcode from a body: undefined when absent, otherwise a string of acceptable length. */
+/** The passcode (or derived E2EE authKey) from a body: undefined when absent, otherwise acceptable text. */
 function parsePasscode(value: unknown): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== 'string') throw new ApiError('invalid', 'The passcode must be text.');
@@ -146,11 +170,60 @@ function parsePasscode(value: unknown): string | undefined {
   return value;
 }
 
+function parseEncryption(value: unknown): EncryptionParams | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (!isEncryptionParams(value)) throw new ApiError('invalid', 'Invalid encryption parameters.');
+  return value;
+}
+
+function parsePreview(value: unknown): LetterPreview & { sentAt: number } {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new ApiError('invalid', 'Encrypted letters require preview metadata.');
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.from !== 'string') throw new ApiError('invalid', 'Preview sender must be text.');
+  const theme = resolveThemeId(record.theme);
+  if (!theme) throw new ApiError('invalid', 'The theme is not one this server knows.');
+  if (typeof record.sentAt !== 'number' || !Number.isFinite(record.sentAt) || record.sentAt < 0) {
+    throw new ApiError('invalid', 'Preview send time is invalid.');
+  }
+  return { from: record.from.slice(0, PREVIEW_FROM_MAX), theme, sentAt: record.sentAt };
+}
+
 async function createLetter(request: Request, env: Env): Promise<Response> {
+  if (env.rateLimiter) {
+    const ipKey = clientIpKey(request, env.tokenSecret);
+    if (ipKey) {
+      const limit = await env.rateLimiter.consume(
+        `notes:create:${ipKey}`,
+        IP_LIMITS.createPerHour,
+        IP_LIMITS.createWindowMs,
+      );
+      if (!limit.allowed) {
+        throw new ApiError('rate_limited', 'Too many notes were created from here recently. Try again later.', {
+          retryAfterSeconds: limit.retryAfterSeconds,
+        });
+      }
+    }
+  }
+
   const body = await readJson(request, SMALL_JSON_BYTES);
+
+  if (env.turnstile) {
+    const token = typeof body.turnstileToken === 'string' ? body.turnstileToken : '';
+    const verified = await env.turnstile.verify(token, clientIp(request));
+    if (!verified) {
+      throw new ApiError('challenge_failed', 'Verification failed. Please try again.');
+    }
+  }
+
   const visibility = parseVisibility(body.visibility);
   const passcode = parsePasscode(body.passcode);
-  if (visibility === 'passcode' && passcode === undefined) throw new ApiError('invalid', 'A passcode is required.');
+  const encryption = parseEncryption(body.encryption);
+  if (visibility === 'passcode') {
+    if (passcode === undefined) throw new ApiError('invalid', 'A passcode is required.');
+    if (!encryption) throw new ApiError('invalid', 'Passcode letters must be encrypted.');
+  }
 
   const id = newLetterId();
   const editToken = newEditToken();
@@ -160,6 +233,7 @@ async function createLetter(request: Request, env: Env): Promise<Response> {
     visibility,
     passcode: visibility === 'passcode' && passcode !== undefined ? await hashPasscode(passcode) : null,
     passcodeVersion: 1,
+    ...(visibility === 'passcode' && encryption ? { encryption } : {}),
     editTokenHash: sha256Hex(editToken),
     createdAt: time,
     updatedAt: time,
@@ -169,51 +243,91 @@ async function createLetter(request: Request, env: Env): Promise<Response> {
     failures: { count: 0, windowStart: 0 },
   };
   await writeMeta(env.storage, id, meta);
+  await env.storage.put(pendingKey(id), String(time), 'text/plain');
   return json(201, { id, editToken });
 }
 
 async function uploadAsset(request: Request, id: string, hash: string, env: Env): Promise<Response> {
   if (!isAssetHash(hash)) throw new ApiError('invalid', 'An asset hash is 64 lowercase hex characters.');
   const meta = await authorize(request, env, id);
-  // Content-addressed: the same hash is the same bytes, so a repeat upload changes nothing.
-  if (meta.assets[hash]) return ok();
+  const resetPending = request.headers.get('X-Reset-Pending') === '1';
+
+  const existingPending = Object.entries(meta.assets).filter(([key]) => !meta.referenced.includes(key));
+  const stalePending = resetPending ? existingPending.filter(([key]) => key !== hash) : [];
+  const activePending = resetPending ? existingPending.filter(([key]) => key === hash) : existingPending;
+
+  // Content-addressed: the same hash is the same bytes, so a repeat upload changes nothing
+  // unless the caller also asked to discard stale pending blobs from an earlier failed update.
+  if (meta.assets[hash] && stalePending.length === 0) return ok();
 
   const type = mediaType(request.headers.get('Content-Type'));
-  if (!isImageType(type)) throw new ApiError('invalid', 'Only WebP, JPEG, PNG, GIF and AVIF images can be uploaded.');
+  const isEncrypted = type === ENCRYPTED_ASSET_MIME;
+  if (!meta.assets[hash]) {
+    if (!isEncrypted && !isImageType(type)) {
+      throw new ApiError('invalid', 'Only WebP, JPEG, PNG, GIF and AVIF images can be uploaded.');
+    }
+    if (activePending.length >= LIMITS.imagesPerLetter) {
+      throw new ApiError('too_large', `A letter can hold at most ${LIMITS.imagesPerLetter} images.`);
+    }
 
-  const pending = Object.entries(meta.assets).filter(([key]) => !meta.referenced.includes(key));
-  if (pending.length >= LIMITS.imagesPerLetter) {
-    throw new ApiError('too_large', `A letter can hold at most ${LIMITS.imagesPerLetter} images.`);
+    const maxBytes = isEncrypted ? LIMITS.imageBytes + ENCRYPTED_ASSET_OVERHEAD : LIMITS.imageBytes;
+    const bytes = await readBody(request, maxBytes);
+    if (bytes.byteLength === 0 || (isEncrypted && bytes.byteLength < ENCRYPTED_ASSET_OVERHEAD)) {
+      throw new ApiError('invalid', 'The image is empty.');
+    }
+    if (!isEncrypted && !matchesSignature(type as ImageType, bytes)) {
+      throw new ApiError('invalid', 'The file is not the kind of image it claims to be.');
+    }
+    if (sha256Hex(bytes) !== hash) throw new ApiError('invalid', 'The image does not match its hash.');
+
+    const maxLetterBytes =
+      LIMITS.letterBytes + (isEncrypted ? LIMITS.imagesPerLetter * ENCRYPTED_ASSET_OVERHEAD : 0);
+    const pendingBytes = activePending.reduce((sum, [, asset]) => sum + asset.bytes, 0);
+    if (pendingBytes + bytes.byteLength > maxLetterBytes) {
+      throw new ApiError('too_large', 'This letter is too large to send.');
+    }
+
+    const mime = type as StoredAssetMime;
+    await env.storage.put(assetKey(id, hash), bytes, mime);
+    // Remove abandoned pending blobs from earlier failed updates only after the new upload is validated and stored.
+    for (const [staleHash] of stalePending) {
+      await env.storage.delete(assetKey(id, staleHash));
+    }
+
+    // Re-read so an upload that finished meanwhile is not dropped from the list.
+    const latest = await readMeta(env.storage, id);
+    if (!latest) {
+      await env.storage.delete(assetKey(id, hash));
+      throw new ApiError('not_found', 'This letter does not exist.');
+    }
+    for (const [staleHash] of stalePending) {
+      if (!latest.referenced.includes(staleHash)) delete latest.assets[staleHash];
+    }
+    latest.assets[hash] = { mime, bytes: bytes.byteLength };
+    latest.updatedAt = now(env);
+    await writeMeta(env.storage, id, latest);
+    return ok();
   }
 
-  const bytes = await readBody(request, LIMITS.imageBytes);
-  if (bytes.byteLength === 0) throw new ApiError('invalid', 'The image is empty.');
-  if (!matchesSignature(type, bytes)) throw new ApiError('invalid', 'The file is not the kind of image it claims to be.');
-  if (sha256Hex(bytes) !== hash) throw new ApiError('invalid', 'The image does not match its hash.');
-
-  const pendingBytes = pending.reduce((sum, [, asset]) => sum + asset.bytes, 0);
-  if (pendingBytes + bytes.byteLength > LIMITS.letterBytes) {
-    throw new ApiError('too_large', 'This letter is too large to send.');
+  for (const [staleHash] of stalePending) {
+    await env.storage.delete(assetKey(id, staleHash));
   }
-
-  await env.storage.put(assetKey(id, hash), bytes, type);
-  // Re-read so an upload that finished meanwhile is not dropped from the list.
   const latest = await readMeta(env.storage, id);
-  if (!latest) {
-    await env.storage.delete(assetKey(id, hash));
-    throw new ApiError('not_found', 'This letter does not exist.');
+  if (!latest) throw new ApiError('not_found', 'This letter does not exist.');
+  for (const [staleHash] of stalePending) {
+    if (!latest.referenced.includes(staleHash)) delete latest.assets[staleHash];
   }
-  latest.assets[hash] = { mime: type, bytes: bytes.byteLength };
   latest.updatedAt = now(env);
   await writeMeta(env.storage, id, latest);
   return ok();
 }
 
 /**
- * Validates a snapshot for publishing. Readers render whatever is stored, so
- * beyond `parseSnapshot`'s shape check every node, mark and attribute is
- * checked against the editor schema, every asset must have been uploaded
- * with the type and size the snapshot claims, and the limits are enforced.
+ * Validates a plaintext link-letter snapshot for publishing. Readers render
+ * whatever is stored, so beyond `parseSnapshot`'s shape check every node, mark
+ * and attribute is checked against the editor schema, every asset must have
+ * been uploaded as a real image with the type and size claimed, and the limits
+ * are enforced.
  */
 function validateSnapshot(raw: unknown, meta: LetterMeta): { snapshot: LetterSnapshot; serialized: string } {
   const snapshot = parseSnapshot(raw);
@@ -235,7 +349,7 @@ function validateSnapshot(raw: unknown, meta: LetterMeta): { snapshot: LetterSna
   for (const asset of snapshot.assets) {
     const stored = meta.assets[asset.hash];
     if (!stored) throw new ApiError('invalid', 'An image in this letter was not uploaded.');
-    if (stored.mime !== asset.mime || stored.bytes !== asset.bytes) {
+    if (!isImageType(stored.mime) || stored.mime !== asset.mime || stored.bytes !== asset.bytes) {
       throw new ApiError('invalid', 'An image in this letter does not match what was uploaded.');
     }
     total += stored.bytes;
@@ -251,39 +365,134 @@ function validateSnapshot(raw: unknown, meta: LetterMeta): { snapshot: LetterSna
   return { snapshot, serialized };
 }
 
+/** Validates an encrypted passcode-letter payload and its uploaded cipher-blobs. */
+function validateEncryptedFinalize(
+  body: Record<string, unknown>,
+  meta: LetterMeta,
+): { serialized: string; referenced: string[]; preview: LetterPreview & { sentAt: number } } {
+  if (!isEncryptedSnapshot(body.encryptedSnapshot)) {
+    throw new ApiError('invalid', 'Passcode letters must send an encrypted snapshot.');
+  }
+  const serialized = JSON.stringify(body.encryptedSnapshot);
+  const snapshotBytes = new TextEncoder().encode(serialized).byteLength;
+  if (snapshotBytes > ENCRYPTED_SNAPSHOT_BYTES) {
+    throw new ApiError('too_large', 'This letter is too long to send.');
+  }
+
+  const rawAssets = body.encryptedAssets;
+  if (!Array.isArray(rawAssets)) {
+    throw new ApiError('invalid', 'Encrypted letters must list their encrypted assets.');
+  }
+  if (rawAssets.length > LIMITS.imagesPerLetter) {
+    throw new ApiError('too_large', `A letter can hold at most ${LIMITS.imagesPerLetter} images.`);
+  }
+
+  const seen = new Set<string>();
+  const referenced: string[] = [];
+  let totalAssets = 0;
+  for (const item of rawAssets) {
+    if (!isAssetHash(item) || seen.has(item)) {
+      throw new ApiError('invalid', 'The letter lists an image more than once or in an unreadable form.');
+    }
+    const stored = meta.assets[item];
+    if (!stored) throw new ApiError('invalid', 'An image in this letter was not uploaded.');
+    if (stored.mime !== ENCRYPTED_ASSET_MIME) {
+      throw new ApiError('invalid', 'Passcode letter images must be uploaded encrypted.');
+    }
+    seen.add(item);
+    referenced.push(item);
+    totalAssets += stored.bytes;
+  }
+
+  // Account for base64url overhead on the encrypted JSON + 29-byte AES-GCM envelope per asset.
+  const maxTotal =
+    LIMITS.letterBytes + LIMITS.imagesPerLetter * ENCRYPTED_ASSET_OVERHEAD + Math.ceil(SNAPSHOT_JSON_BYTES * 0.4) + 16 * 1024;
+  if (snapshotBytes + totalAssets > maxTotal) {
+    throw new ApiError('too_large', 'This letter is too large to send.');
+  }
+
+  const preview = parsePreview(body.preview);
+  return { serialized, referenced, preview };
+}
+
 async function finalizeLetter(request: Request, id: string, env: Env): Promise<Response> {
   const meta = await authorize(request, env, id);
   const body = await readJson(request, FINALIZE_JSON_BYTES);
   const visibility = parseVisibility(body.visibility);
   const passcode = parsePasscode(body.passcode);
-  const { snapshot, serialized } = validateSnapshot(body.snapshot, meta);
+  const encryption = parseEncryption(body.encryption);
+  const time = now(env);
+
+  let serialized: string;
+  let referenced: string[];
+  let preview: LetterPreview;
+  let tightening = false;
 
   if (visibility === 'passcode') {
+    const validated = validateEncryptedFinalize(body, meta);
+    serialized = validated.serialized;
+    referenced = validated.referenced;
+    preview = validated.preview;
+
+    const nextEncryption = encryption ?? meta.encryption;
+    if (!nextEncryption) {
+      throw new ApiError('invalid', 'Passcode letters must include encryption parameters.');
+    }
+
+    const encryptionChanged =
+      !meta.encryption ||
+      meta.encryption.salt !== nextEncryption.salt ||
+      meta.encryption.iterations !== nextEncryption.iterations;
+
     if (passcode !== undefined) {
       meta.passcode = await hashPasscode(passcode);
+      meta.encryption = nextEncryption;
       meta.passcodeVersion += 1;
       meta.failures = { count: 0, windowStart: 0 };
-    } else if (!meta.passcode) {
+      await env.rateLimiter?.resetPasscodeAttempts(id);
+    } else if (!meta.passcode || encryptionChanged) {
       throw new ApiError('invalid', 'A passcode is required.');
     }
-  } else if (meta.passcode) {
-    // A passcode sent alongside `link` is ignored: link letters have none.
-    meta.passcode = null;
-    meta.passcodeVersion += 1;
-    meta.failures = { count: 0, windowStart: 0 };
+
+    tightening = meta.finalizedAt !== null && meta.visibility === 'link';
+  } else {
+    const validated = validateSnapshot(body.snapshot, meta);
+    serialized = validated.serialized;
+    referenced = validated.snapshot.assets.map((asset) => asset.hash);
+    preview = {
+      from: validated.snapshot.from.slice(0, PREVIEW_FROM_MAX),
+      theme: validated.snapshot.theme,
+      sentAt: validated.snapshot.sentAt,
+    };
+
+    if (meta.passcode || meta.encryption) {
+      // A passcode sent alongside `link` is ignored: link letters have none.
+      meta.passcode = null;
+      delete meta.encryption;
+      meta.passcodeVersion += 1;
+      meta.failures = { count: 0, windowStart: 0 };
+      await env.rateLimiter?.resetPasscodeAttempts(id);
+    }
   }
 
-  const referenced = snapshot.assets.map((asset) => asset.hash);
-  const time = now(env);
   meta.visibility = visibility;
   meta.referenced = referenced;
   meta.assets = Object.fromEntries(referenced.map((hash) => [hash, meta.assets[hash]]));
   meta.finalizedAt = time;
   meta.updatedAt = time;
-  meta.preview = { from: snapshot.from.slice(0, PREVIEW_FROM_MAX), theme: snapshot.theme };
+  meta.preview = preview;
 
-  await env.storage.put(snapshotKey(id), serialized, 'application/json');
-  await writeMeta(env.storage, id, meta);
+  // When switching an already-published link letter to passcode, lock meta.json first
+  // so no reader can observe the updated snapshot before visibility flips to passcode.
+  if (tightening) {
+    await writeMeta(env.storage, id, meta);
+    await env.storage.put(snapshotKey(id), serialized, 'application/json');
+  } else {
+    await env.storage.put(snapshotKey(id), serialized, 'application/json');
+    await writeMeta(env.storage, id, meta);
+  }
+
+  await env.storage.delete(pendingKey(id));
 
   // Remove every stored image the new snapshot does not list, including any left by an earlier interrupted send.
   const keep = new Set(referenced.map((hash) => assetKey(id, hash)));
@@ -296,6 +505,7 @@ async function finalizeLetter(request: Request, id: string, env: Env): Promise<R
 async function removeLetter(request: Request, id: string, env: Env): Promise<Response> {
   await authorize(request, env, id);
   await deleteLetter(env.storage, id);
+  await env.rateLimiter?.resetPasscodeAttempts(id);
   return ok();
 }
 
@@ -307,6 +517,14 @@ async function readSnapshot(env: Env, id: string): Promise<LetterSnapshot> {
   return snapshot;
 }
 
+async function readEncryptedSnapshot(env: Env, id: string): Promise<EncryptedSnapshot> {
+  const object = await env.storage.get(snapshotKey(id));
+  if (!object) throw new ApiError('not_found', 'This letter does not exist.');
+  const parsed: unknown = JSON.parse(new TextDecoder().decode(object.body));
+  if (!isEncryptedSnapshot(parsed)) throw new Error(`Letter ${id} has a malformed encrypted snapshot.`);
+  return parsed;
+}
+
 /** A letter readers may see: it exists and has been finalised at least once. */
 async function loadPublished(env: Env, id: string): Promise<LetterMeta> {
   const meta = await loadMeta(env, id);
@@ -316,38 +534,127 @@ async function loadPublished(env: Env, id: string): Promise<LetterMeta> {
 
 async function getLetter(id: string, env: Env): Promise<Response> {
   const meta = await loadPublished(env, id);
-  const snapshot = await readSnapshot(env, id);
   // The sender's name, theme and send date are shown before the passcode, so a sealed letter already looks like
   // itself and says when it was sent; nothing a reader could read of its content is included.
   if (meta.visibility === 'passcode') {
+    if (meta.encryption) {
+      return json(200, {
+        locked: true,
+        from: meta.preview?.from ?? '',
+        theme: resolveThemeId(meta.preview?.theme) ?? 'plain',
+        sentAt: meta.preview?.sentAt ?? meta.finalizedAt,
+        encryption: meta.encryption,
+      });
+    }
+    // Legacy plaintext passcode letter (published before E2EE).
+    const snapshot = await readSnapshot(env, id);
     return json(200, { locked: true, from: snapshot.from, theme: snapshot.theme, sentAt: snapshot.sentAt });
   }
+  const snapshot = await readSnapshot(env, id);
   return json(200, { locked: false, snapshot });
 }
 
+function lockoutDurationMs(strikes: number): number {
+  const mult = strikes <= 0 ? 1 : strikes === 1 ? 4 : 24;
+  return LOCKOUT_WINDOW_MS * mult;
+}
+
 /**
- * Checks a passcode, with a lockout of MAX_FAILURES wrong attempts per
- * LOCKOUT_WINDOW_MS counted in `meta.json`. Concurrent attempts read and
- * write that file without a lock, so a burst of parallel guesses can each see
- * the same count and slip a few extra tries past the limit. That is
- * acceptable here: each guess still costs a full scrypt, the window bounds
- * the total, and passcodes are not the only secret (the 128-bit id is too).
+ * Reserves one passcode attempt atomically in `meta.json` using ETag
+ * compare-and-swap (`putIfMatch`) *before* running `scrypt`, used when no
+ * Redis RateLimiter is configured. Concurrent bursts cannot bypass MAX_FAILURES.
+ */
+async function reserveStorageAttempt(env: Env, id: string, time: number): Promise<LetterMeta> {
+  for (let attempt = 0; attempt < LOCKOUT_CAS_RETRIES; attempt += 1) {
+    const loaded = await readMetaWithEtag(env.storage, id);
+    if (!loaded || loaded.meta.finalizedAt === null) {
+      throw new ApiError('not_found', 'This letter does not exist.');
+    }
+    const { meta, etag } = loaded;
+    if (meta.visibility === 'link' || !meta.passcode) return meta;
+
+    const currentStrikes = meta.failures.strikes ?? 0;
+    const windowMs = lockoutDurationMs(currentStrikes);
+    const windowEnds = meta.failures.windowStart + windowMs;
+    if (meta.failures.count >= MAX_FAILURES && time < windowEnds) {
+      throw new ApiError('locked_out', 'Too many wrong passcodes. Try again later.', {
+        retryAfterSeconds: Math.max(1, Math.ceil((windowEnds - time) / 1000)),
+      });
+    }
+
+    const windowExpired = meta.failures.count === 0 || time >= windowEnds;
+    if (windowExpired) {
+      // Only escalate backoff if the previous window actually hit lockout.
+      const nextStrikes = meta.failures.count >= MAX_FAILURES ? currentStrikes + 1 : 0;
+      meta.failures = {
+        count: 1,
+        windowStart: time,
+        ...(nextStrikes > 0 ? { strikes: nextStrikes } : {}),
+      };
+    } else {
+      meta.failures = {
+        count: meta.failures.count + 1,
+        windowStart: meta.failures.windowStart,
+        ...(currentStrikes > 0 ? { strikes: currentStrikes } : {}),
+      };
+    }
+
+    if (!etag) {
+      await writeMeta(env.storage, id, meta);
+      return meta;
+    }
+    if (await writeMetaIfMatch(env.storage, id, meta, etag)) {
+      return meta;
+    }
+  }
+  // High write contention on the same letter: reject without running scrypt.
+  throw new ApiError('locked_out', 'Too many passcode attempts at once. Try again in a moment.', {
+    retryAfterSeconds: 60,
+  });
+}
+
+/**
+ * Checks a passcode with atomic lockout before running `scrypt`: backed by
+ * Upstash Redis when configured, or by conditional ETag compare-and-swap on
+ * `meta.json` otherwise. Both enforce exponential backoff on repeated lockouts.
  */
 async function openLetter(request: Request, id: string, env: Env): Promise<Response> {
-  const body = await readJson(request, SMALL_JSON_BYTES);
-  const meta = await loadPublished(env, id);
-  const time = now(env);
-
-  if (meta.visibility === 'link' || !meta.passcode) {
-    // Nothing to unlock; the letter is readable as it is and its images need no token.
-    return json(200, { snapshot: await readSnapshot(env, id), accessToken: '' });
+  if (env.rateLimiter) {
+    const ipKey = clientIpKey(request, env.tokenSecret);
+    if (ipKey) {
+      const ipLimit = await env.rateLimiter.consume(
+        `notes:open:${ipKey}`,
+        IP_LIMITS.openPerWindow,
+        IP_LIMITS.openWindowMs,
+      );
+      if (!ipLimit.allowed) {
+        throw new ApiError('locked_out', 'Too many wrong passcodes. Try again later.', {
+          retryAfterSeconds: ipLimit.retryAfterSeconds,
+        });
+      }
+    }
   }
 
-  const windowEnds = meta.failures.windowStart + LOCKOUT_WINDOW_MS;
-  if (meta.failures.count >= MAX_FAILURES && time < windowEnds) {
-    throw new ApiError('locked_out', 'Too many wrong passcodes. Try again later.', {
-      retryAfterSeconds: Math.max(1, Math.ceil((windowEnds - time) / 1000)),
-    });
+  const body = await readJson(request, SMALL_JSON_BYTES);
+  const time = now(env);
+
+  let meta: LetterMeta;
+  if (env.rateLimiter) {
+    meta = await loadPublished(env, id);
+    if (meta.visibility === 'link' || !meta.passcode) {
+      return json(200, { snapshot: await readSnapshot(env, id), accessToken: '' });
+    }
+    const reserved = await env.rateLimiter.reservePasscodeAttempt(id, MAX_FAILURES, LOCKOUT_WINDOW_MS);
+    if (!reserved.allowed) {
+      throw new ApiError('locked_out', 'Too many wrong passcodes. Try again later.', {
+        retryAfterSeconds: reserved.retryAfterSeconds,
+      });
+    }
+  } else {
+    meta = await reserveStorageAttempt(env, id, time);
+    if (meta.visibility === 'link' || !meta.passcode) {
+      return json(200, { snapshot: await readSnapshot(env, id), accessToken: '' });
+    }
   }
 
   const passcode = body.passcode;
@@ -357,23 +664,28 @@ async function openLetter(request: Request, id: string, env: Env): Promise<Respo
     (await verifyPasscode(passcode, meta.passcode));
 
   if (!correct) {
-    meta.failures =
-      time >= windowEnds || meta.failures.count === 0
-        ? { count: 1, windowStart: time }
-        : { count: meta.failures.count + 1, windowStart: meta.failures.windowStart };
-    await writeMeta(env.storage, id, meta);
     throw new ApiError('wrong_passcode', 'That passcode is not right.');
   }
 
-  if (meta.failures.count > 0) {
-    meta.failures = { count: 0, windowStart: 0 };
-    await writeMeta(env.storage, id, meta);
+  if (env.rateLimiter) {
+    await env.rateLimiter.resetPasscodeAttempts(id);
+  } else {
+    // Re-read before clearing so we don't clobber a concurrent metadata update.
+    const latest = await readMeta(env.storage, id);
+    if (latest && (latest.failures.count > 0 || (latest.failures.strikes ?? 0) > 0)) {
+      latest.failures = { count: 0, windowStart: 0 };
+      await writeMeta(env.storage, id, latest);
+    }
   }
+
   const accessToken = signAccessToken(env.tokenSecret, id, meta.passcodeVersion, time + ACCESS_TOKEN_TTL_MS);
+  if (meta.encryption) {
+    return json(200, { encryptedSnapshot: await readEncryptedSnapshot(env, id), accessToken });
+  }
   return json(200, { snapshot: await readSnapshot(env, id), accessToken });
 }
 
-async function getAsset(url: URL, id: string, hash: string, env: Env): Promise<Response> {
+async function getAsset(request: Request, id: string, hash: string, env: Env): Promise<Response> {
   if (!isAssetHash(hash)) throw new ApiError('not_found', 'This image does not exist.');
   const meta = await loadPublished(env, id);
   const stored = meta.assets[hash];
@@ -381,8 +693,8 @@ async function getAsset(url: URL, id: string, hash: string, env: Env): Promise<R
 
   const isPrivate = meta.visibility === 'passcode';
   if (isPrivate) {
-    const token = url.searchParams.get('t') ?? '';
-    if (!verifyAccessToken(env.tokenSecret, token, id, meta.passcodeVersion, now(env))) {
+    const match = /^Bearer (\S+)$/.exec(request.headers.get('Authorization') ?? '');
+    if (!match || !verifyAccessToken(env.tokenSecret, match[1], id, meta.passcodeVersion, now(env))) {
       throw new ApiError('forbidden', 'Open the letter with its passcode to see this image.');
     }
   }
@@ -396,6 +708,7 @@ async function getAsset(url: URL, id: string, hash: string, env: Env): Promise<R
       'Content-Type': stored.mime,
       'Content-Length': String(object.body.byteLength),
       'Cache-Control': `${isPrivate ? 'private' : 'public'}, max-age=31536000, immutable`,
+      ...(isPrivate ? { Vary: 'Authorization' } : {}),
       // An uploaded file must never run as a page, even if opened directly.
       'Content-Security-Policy': "default-src 'none'",
       'Cross-Origin-Resource-Policy': 'same-origin',

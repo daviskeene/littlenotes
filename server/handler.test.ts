@@ -1,12 +1,26 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  E2EE_VERSION,
+  KDF_MIN_ITERATIONS,
+  decryptAssetBytes,
+  decryptLetterPayload,
+  derivePasscodeKeys,
+  encryptAssetBytes,
+  encryptLetterPayload,
+  newEncryptionSalt,
+  type EncryptedSnapshot,
+  type EncryptionParams,
+} from '../src/core/e2ee.js';
 import { LIMITS, type LetterSnapshot } from '../src/core/model.js';
+import { hashPasscode, sha256Hex } from './crypto.js';
 import {
   ACCESS_TOKEN_TTL_MS,
   LOCKOUT_WINDOW_MS,
   MAX_FAILURES,
   handleRequest,
 } from './handler.js';
-import { metaKey, snapshotKey } from './letters.js';
+import { ENCRYPTED_ASSET_MIME, assetKey, metaKey, snapshotKey, writeMeta } from './letters.js';
+import { MemoryRateLimiter } from './rate-limit.js';
 import { assetFor, makeEnv, pngBytes, sha256, snapshotWith, type TestEnv } from './test-helpers.js';
 import { restorePath } from './vercel.js';
 
@@ -47,8 +61,19 @@ async function errorCode(response: Response): Promise<string> {
   return body.error.code;
 }
 
-async function create(visibility: 'link' | 'passcode' = 'link', passcode?: string) {
-  const response = await call('POST', '/api/letters', { json: { visibility, passcode } });
+function testEncryption(): EncryptionParams {
+  return { version: E2EE_VERSION, salt: newEncryptionSalt(), iterations: KDF_MIN_ITERATIONS };
+}
+
+async function create(
+  visibility: 'link' | 'passcode' = 'link',
+  passcode?: string,
+  encryption?: EncryptionParams,
+  turnstileToken?: string,
+) {
+  const response = await call('POST', '/api/letters', {
+    json: { visibility, passcode, encryption, ...(turnstileToken ? { turnstileToken } : {}) },
+  });
   expect(response.status).toBe(201);
   return (await response.json()) as { id: string; editToken: string };
 }
@@ -117,39 +142,121 @@ describe('link letters', () => {
   });
 });
 
-describe('passcode letters', () => {
+describe('passcode letters (E2EE)', () => {
   async function sentPasscodeLetter(passcode = 'open sesame') {
-    const { id, editToken } = await create('passcode', passcode);
+    const encryption = testEncryption();
+    const { authKey, encKey } = await derivePasscodeKeys(passcode, encryption);
+    const { id, editToken } = await create('passcode', authKey, encryption);
+
     const image = pngBytes();
     const asset = assetFor(image);
-    await upload(id, editToken, image);
+    const cipherBytes = await encryptAssetBytes(encKey, id, asset.hash, image);
+    const cipherHash = sha256(cipherBytes);
+    expect((await upload(id, editToken, cipherBytes, ENCRYPTED_ASSET_MIME, cipherHash)).status).toBe(200);
+
     const snapshot = snapshotWith([asset]);
-    expect((await finalize(id, editToken, snapshot, 'passcode')).status).toBe(200);
-    return { id, editToken, asset, image, snapshot };
+    const encryptedSnapshot = await encryptLetterPayload(encKey, id, {
+      snapshot,
+      assetMap: { [asset.hash]: cipherHash },
+    });
+    const done = await call('PUT', `/api/letters/${id}`, {
+      token: editToken,
+      json: {
+        visibility: 'passcode',
+        encryption,
+        encryptedSnapshot,
+        encryptedAssets: [cipherHash],
+        preview: { from: snapshot.from, theme: snapshot.theme, sentAt: snapshot.sentAt },
+      },
+    });
+    expect(done.status).toBe(200);
+    return { id, editToken, asset, image, cipherHash, cipherBytes, snapshot, encryption, authKey, encKey };
   }
 
-  it('shows only the sender until opened, then serves images with the token', async () => {
-    const { id, asset, image, snapshot } = await sentPasscodeLetter();
+  it('stores only ciphertext in storage, shows sealed metadata, and decrypts via Bearer header', async () => {
+    const { id, asset, image, cipherHash, snapshot, encryption, authKey, encKey } = await sentPasscodeLetter();
+
+    // Server storage holds no plaintext note text or plaintext PNG signature.
+    const storedSnap = new TextDecoder().decode((await env.storage.get(snapshotKey(id)))!.body);
+    expect(storedSnap).not.toContain('Dear friend');
+    expect(storedSnap).not.toContain('Hello');
+    const storedAsset = (await env.storage.get(assetKey(id, cipherHash)))!.body;
+    expect(storedAsset.subarray(0, 8)).not.toEqual(image.subarray(0, 8));
 
     const locked = await call('GET', `/api/letters/${id}`);
     const lockedBody = await locked.json();
-    expect(lockedBody).toEqual({ locked: true, from: 'Ana', theme: 'plain', sentAt: snapshot.sentAt });
+    expect(lockedBody).toEqual({
+      locked: true,
+      from: 'Ana',
+      theme: 'plain',
+      sentAt: snapshot.sentAt,
+      encryption,
+    });
     expect(JSON.stringify(lockedBody)).not.toContain('Dear friend');
 
-    expect(await errorCode(await call('GET', `/api/letters/${id}/assets/${asset.hash}`))).toBe('forbidden');
+    expect(await errorCode(await call('GET', `/api/letters/${id}/assets/${cipherHash}`))).toBe('forbidden');
 
-    const opened = await open(id, 'open sesame');
+    const opened = await open(id, authKey);
     expect(opened.status).toBe(200);
-    const { snapshot: received, accessToken } = (await opened.json()) as { snapshot: LetterSnapshot; accessToken: string };
-    expect(received).toEqual(snapshot);
+    const { encryptedSnapshot, accessToken } = (await opened.json()) as {
+      encryptedSnapshot: EncryptedSnapshot;
+      accessToken: string;
+    };
+    const decrypted = await decryptLetterPayload(encKey, id, encryptedSnapshot);
+    expect(decrypted).toEqual({ snapshot, assetMap: { [asset.hash]: cipherHash } });
 
-    const img = await call('GET', `/api/letters/${id}/assets/${asset.hash}?t=${encodeURIComponent(accessToken)}`);
+    // Query-string `?t=` is rejected; only `Authorization: Bearer` grants asset access.
+    expect(
+      (await call('GET', `/api/letters/${id}/assets/${cipherHash}?t=${encodeURIComponent(accessToken)}`)).status,
+    ).toBe(403);
+
+    const img = await call('GET', `/api/letters/${id}/assets/${cipherHash}`, { token: accessToken });
     expect(img.status).toBe(200);
     expect(img.headers.get('Cache-Control')).toBe('private, max-age=31536000, immutable');
-    expect(new Uint8Array(await img.arrayBuffer())).toEqual(image);
+    expect(img.headers.get('Vary')).toBe('Authorization');
+    const plainImg = await decryptAssetBytes(encKey, id, asset.hash, new Uint8Array(await img.arrayBuffer()));
+    expect(plainImg).toEqual(image);
 
     const forged = `${accessToken.slice(0, -1)}${accessToken.endsWith('A') ? 'B' : 'A'}`;
-    expect((await call('GET', `/api/letters/${id}/assets/${asset.hash}?t=${forged}`)).status).toBe(403);
+    expect((await call('GET', `/api/letters/${id}/assets/${cipherHash}`, { token: forged })).status).toBe(403);
+  });
+
+  it('continues to read legacy plaintext passcode letters published before E2EE', async () => {
+    const id = 'L'.repeat(22);
+    const image = pngBytes();
+    const asset = assetFor(image);
+    const snapshot = snapshotWith([asset]);
+    await env.storage.put(assetKey(id, asset.hash), image, 'image/png');
+    await env.storage.put(snapshotKey(id), JSON.stringify(snapshot), 'application/json');
+    await writeMeta(env.storage, id, {
+      version: 1,
+      visibility: 'passcode',
+      passcode: await hashPasscode('legacy-secret'),
+      passcodeVersion: 1,
+      editTokenHash: sha256Hex('e'.repeat(43)),
+      createdAt: env.clock.now,
+      updatedAt: env.clock.now,
+      finalizedAt: env.clock.now,
+      assets: { [asset.hash]: { mime: 'image/png', bytes: image.byteLength } },
+      referenced: [asset.hash],
+      failures: { count: 0, windowStart: 0 },
+      preview: { from: snapshot.from, theme: snapshot.theme },
+    });
+
+    const locked = await call('GET', `/api/letters/${id}`);
+    expect(await locked.json()).toEqual({ locked: true, from: 'Ana', theme: 'plain', sentAt: snapshot.sentAt });
+
+    const opened = await open(id, 'legacy-secret');
+    expect(opened.status).toBe(200);
+    const { snapshot: received, accessToken } = (await opened.json()) as {
+      snapshot: LetterSnapshot;
+      accessToken: string;
+    };
+    expect(received).toEqual(snapshot);
+
+    const img = await call('GET', `/api/letters/${id}/assets/${asset.hash}`, { token: accessToken });
+    expect(img.status).toBe(200);
+    expect(new Uint8Array(await img.arrayBuffer())).toEqual(image);
   });
 
   it('rejects a wrong passcode', async () => {
@@ -159,13 +266,13 @@ describe('passcode letters', () => {
     expect(await errorCode(response)).toBe('wrong_passcode');
   });
 
-  it('locks out after five wrong passcodes until the window passes', async () => {
-    const { id } = await sentPasscodeLetter();
+  it('locks out after five wrong passcodes and escalates lockout on repeated windows', async () => {
+    const { id, authKey } = await sentPasscodeLetter();
     for (let i = 0; i < MAX_FAILURES; i += 1) {
       expect(await errorCode(await open(id, `wrong ${i}`))).toBe('wrong_passcode');
       env.clock.now += 1000;
     }
-    const locked = await open(id, 'open sesame');
+    const locked = await open(id, authKey);
     expect(locked.status).toBe(429);
     const body = (await locked.json()) as { error: { code: string; retryAfterSeconds: number } };
     expect(body.error.code).toBe('locked_out');
@@ -173,79 +280,230 @@ describe('passcode letters', () => {
     expect(body.error.retryAfterSeconds).toBe(expected);
     expect(locked.headers.get('Retry-After')).toBe(String(expected));
 
+    // After first 15m window expires, a second failed window backs off 4x (60 min).
     env.clock.now += expected * 1000;
-    expect((await open(id, 'open sesame')).status).toBe(200);
+    for (let i = 0; i < MAX_FAILURES; i += 1) {
+      expect(await errorCode(await open(id, `wrong2 ${i}`))).toBe('wrong_passcode');
+    }
+    const secondLocked = await open(id, authKey);
+    expect(secondLocked.status).toBe(429);
+    const secondBody = (await secondLocked.json()) as { error: { retryAfterSeconds: number } };
+    expect(secondBody.error.retryAfterSeconds).toBe((LOCKOUT_WINDOW_MS * 4) / 1000);
+
+    env.clock.now += LOCKOUT_WINDOW_MS * 4;
+    expect((await open(id, authKey)).status).toBe(200);
+  });
+
+  it('prevents concurrent guess bursts from slipping past MAX_FAILURES', async () => {
+    const { id } = await sentPasscodeLetter();
+    const burst = await Promise.all(Array.from({ length: 12 }, (_, i) => open(id, `guess-${i}`)));
+    const wrong = burst.filter((r) => r.status === 401);
+    const locked = burst.filter((r) => r.status === 429);
+    expect(wrong.length).toBeLessThanOrEqual(MAX_FAILURES);
+    expect(locked.length).toBeGreaterThanOrEqual(12 - MAX_FAILURES);
   });
 
   it('resets the failure count after a correct passcode', async () => {
-    const { id } = await sentPasscodeLetter();
+    const { id, authKey } = await sentPasscodeLetter();
     for (let i = 0; i < MAX_FAILURES - 1; i += 1) await open(id, 'wrong');
-    expect((await open(id, 'open sesame')).status).toBe(200);
+    expect((await open(id, authKey)).status).toBe(200);
     for (let i = 0; i < MAX_FAILURES - 1; i += 1) {
       expect(await errorCode(await open(id, 'wrong'))).toBe('wrong_passcode');
     }
-    expect((await open(id, 'open sesame')).status).toBe(200);
+    expect((await open(id, authKey)).status).toBe(200);
   });
 
   it('starts a new window once the old one has passed', async () => {
-    const { id } = await sentPasscodeLetter();
+    const { id, authKey } = await sentPasscodeLetter();
     for (let i = 0; i < MAX_FAILURES - 1; i += 1) await open(id, 'wrong');
     env.clock.now += LOCKOUT_WINDOW_MS;
     for (let i = 0; i < MAX_FAILURES - 1; i += 1) {
       expect(await errorCode(await open(id, 'wrong'))).toBe('wrong_passcode');
     }
-    expect((await open(id, 'open sesame')).status).toBe(200);
+    expect((await open(id, authKey)).status).toBe(200);
   });
 
   it('expires access tokens', async () => {
-    const { id, asset } = await sentPasscodeLetter();
-    const { accessToken } = (await (await open(id, 'open sesame')).json()) as { accessToken: string };
-    const path = `/api/letters/${id}/assets/${asset.hash}?t=${encodeURIComponent(accessToken)}`;
+    const { id, cipherHash, authKey } = await sentPasscodeLetter();
+    const { accessToken } = (await (await open(id, authKey)).json()) as { accessToken: string };
+    const path = `/api/letters/${id}/assets/${cipherHash}`;
     env.clock.now += ACCESS_TOKEN_TTL_MS - 1;
-    expect((await call('GET', path)).status).toBe(200);
+    expect((await call('GET', path, { token: accessToken })).status).toBe(200);
     env.clock.now += 1;
-    expect(await errorCode(await call('GET', path))).toBe('forbidden');
+    expect(await errorCode(await call('GET', path, { token: accessToken }))).toBe('forbidden');
   });
 
   it('keeps the passcode when an update omits it and replaces it when one is given', async () => {
-    const { id, editToken, asset, snapshot } = await sentPasscodeLetter();
-    const { accessToken } = (await (await open(id, 'open sesame')).json()) as { accessToken: string };
-    const path = `/api/letters/${id}/assets/${asset.hash}?t=${encodeURIComponent(accessToken)}`;
+    const { id, editToken, cipherHash, snapshot, encryption, authKey, encKey } = await sentPasscodeLetter();
+    const { accessToken } = (await (await open(id, authKey)).json()) as { accessToken: string };
+    const path = `/api/letters/${id}/assets/${cipherHash}`;
 
-    expect((await finalize(id, editToken, snapshot, 'passcode')).status).toBe(200);
-    expect((await open(id, 'open sesame')).status).toBe(200);
-    expect((await call('GET', path)).status).toBe(200);
+    const encryptedSame = await encryptLetterPayload(encKey, id, {
+      snapshot,
+      assetMap: { [snapshot.assets[0].hash]: cipherHash },
+    });
+    expect(
+      (
+        await call('PUT', `/api/letters/${id}`, {
+          token: editToken,
+          json: {
+            visibility: 'passcode',
+            encryption,
+            encryptedSnapshot: encryptedSame,
+            encryptedAssets: [cipherHash],
+            preview: { from: snapshot.from, theme: snapshot.theme, sentAt: snapshot.sentAt },
+          },
+        })
+      ).status,
+    ).toBe(200);
+    expect((await open(id, authKey)).status).toBe(200);
+    expect((await call('GET', path, { token: accessToken })).status).toBe(200);
 
-    expect((await finalize(id, editToken, snapshot, 'passcode', 'new secret')).status).toBe(200);
-    expect(await errorCode(await open(id, 'open sesame'))).toBe('wrong_passcode');
-    expect((await open(id, 'new secret')).status).toBe(200);
+    const newEnc = testEncryption();
+    const nextKeys = await derivePasscodeKeys('new secret', newEnc);
+    const encryptedNext = await encryptLetterPayload(nextKeys.encKey, id, {
+      snapshot: { ...snapshot, assets: [] },
+      assetMap: {},
+    });
+    expect(
+      (
+        await call('PUT', `/api/letters/${id}`, {
+          token: editToken,
+          json: {
+            visibility: 'passcode',
+            passcode: nextKeys.authKey,
+            encryption: newEnc,
+            encryptedSnapshot: encryptedNext,
+            encryptedAssets: [],
+            preview: { from: snapshot.from, theme: snapshot.theme, sentAt: snapshot.sentAt },
+          },
+        })
+      ).status,
+    ).toBe(200);
+    expect(await errorCode(await open(id, authKey))).toBe('wrong_passcode');
+    expect((await open(id, nextKeys.authKey)).status).toBe(200);
     // Tokens issued under the old passcode no longer load images.
-    expect(await errorCode(await call('GET', path))).toBe('forbidden');
+    expect(await errorCode(await call('GET', path, { token: accessToken }))).toBe('not_found');
   });
 
-  it('clears the passcode when switched to link', async () => {
-    const { id, editToken, snapshot } = await sentPasscodeLetter();
+  it('clears the passcode and encryption when switched to link', async () => {
+    const { id, editToken, image, asset, snapshot } = await sentPasscodeLetter();
+    // Re-upload plaintext image when switching to link.
+    expect((await upload(id, editToken, image, 'image/png', asset.hash)).status).toBe(200);
     expect((await finalize(id, editToken, snapshot, 'link')).status).toBe(200);
     expect(await (await call('GET', `/api/letters/${id}`)).json()).toEqual({ locked: false, snapshot });
-    expect(await errorCode(await finalize(id, editToken, snapshot, 'passcode'))).toBe('invalid');
     const meta = JSON.parse(new TextDecoder().decode((await env.storage.get(metaKey(id)))!.body));
     expect(meta.passcode).toBeNull();
+    expect(meta.encryption).toBeUndefined();
   });
 
-  it('requires a passcode of the minimum length', async () => {
-    const short = await call('POST', '/api/letters', { json: { visibility: 'passcode', passcode: 'abc' } });
+  it('requires encryption parameters and a minimum-length passcode', async () => {
+    const enc = testEncryption();
+    const short = await call('POST', '/api/letters', { json: { visibility: 'passcode', passcode: 'abc', encryption: enc } });
     expect(await errorCode(short)).toBe('invalid');
-    const missing = await call('POST', '/api/letters', { json: { visibility: 'passcode' } });
+    const missing = await call('POST', '/api/letters', { json: { visibility: 'passcode', encryption: enc } });
     expect(await errorCode(missing)).toBe('invalid');
+    const noEnc = await call('POST', '/api/letters', { json: { visibility: 'passcode', passcode: 'abcd' } });
+    expect(await errorCode(noEnc)).toBe('invalid');
     expect(LIMITS.passcodeMinLength).toBe(4);
-    expect((await call('POST', '/api/letters', { json: { visibility: 'passcode', passcode: 'abcd' } })).status).toBe(201);
+    expect(
+      (await call('POST', '/api/letters', { json: { visibility: 'passcode', passcode: 'abcd', encryption: enc } }))
+        .status,
+    ).toBe(201);
+  });
+
+  it('clears abandoned pending blobs on X-Reset-Pending so retried E2EE updates never wedge the quota', async () => {
+    const { id, editToken, cipherHash: publishedHash, encKey, asset, image } = await sentPasscodeLetter();
+
+    // Simulate a failed update that uploaded LIMITS.imagesPerLetter fresh ciphertexts without finalising.
+    for (let i = 0; i < LIMITS.imagesPerLetter; i += 1) {
+      const abandoned = await encryptAssetBytes(encKey, id, asset.hash, image);
+      expect((await upload(id, editToken, abandoned, ENCRYPTED_ASSET_MIME, sha256(abandoned))).status).toBe(200);
+    }
+
+    // Without X-Reset-Pending, the next upload hits the pending quota.
+    const extra = await encryptAssetBytes(encKey, id, asset.hash, image);
+    expect(await errorCode(await upload(id, editToken, extra, ENCRYPTED_ASSET_MIME, sha256(extra)))).toBe('too_large');
+
+    // Retrying with X-Reset-Pending: 1 on the first upload evicts abandoned pending blobs while keeping the live image.
+    const retryRes = await call('PUT', `/api/letters/${id}/assets/${sha256(extra)}`, {
+      raw: extra,
+      token: editToken,
+      contentType: ENCRYPTED_ASSET_MIME,
+      headers: { 'X-Reset-Pending': '1' },
+    });
+    expect(retryRes.status).toBe(200);
+    expect(await env.storage.get(assetKey(id, publishedHash))).not.toBeNull();
+    expect(await env.storage.get(assetKey(id, sha256(extra)))).not.toBeNull();
+    const keys = await env.storage.list(`letters/${id}/assets/`);
+    expect(keys.sort()).toEqual([assetKey(id, publishedHash), assetKey(id, sha256(extra))].sort());
   });
 
   it('never stores the passcode or edit token in the clear', async () => {
-    const { id, editToken } = await create('passcode', 'open sesame');
+    const enc = testEncryption();
+    const { id, editToken } = await create('passcode', 'open sesame', enc);
     const raw = new TextDecoder().decode((await env.storage.get(metaKey(id)))!.body);
     expect(raw).not.toContain('open sesame');
     expect(raw).not.toContain(editToken);
+  });
+});
+
+describe('rate limiting and Turnstile', () => {
+  it('enforces Turnstile on POST /api/letters when configured', async () => {
+    env.turnstile = { verify: async (token) => token === 'valid-token' };
+    const missing = await call('POST', '/api/letters', { json: { visibility: 'link' } });
+    expect(missing.status).toBe(403);
+    expect(await errorCode(missing)).toBe('challenge_failed');
+
+    const okRes = await call('POST', '/api/letters', {
+      json: { visibility: 'link', turnstileToken: 'valid-token' },
+    });
+    expect(okRes.status).toBe(201);
+  });
+
+  it('rate limits POST /api/letters by IP and uses RateLimiter for atomic passcode lockout', async () => {
+    env.rateLimiter = new MemoryRateLimiter(() => env.clock.now);
+    const ip = { 'x-real-ip': '198.51.100.10' };
+    for (let i = 0; i < 20; i += 1) {
+      expect((await call('POST', '/api/letters', { json: { visibility: 'link' }, headers: ip })).status).toBe(201);
+    }
+    const limited = await call('POST', '/api/letters', { json: { visibility: 'link' }, headers: ip });
+    expect(limited.status).toBe(429);
+    expect(await errorCode(limited)).toBe('rate_limited');
+    expect(limited.headers.get('Retry-After')).toBeTruthy();
+
+    // Another IP is unaffected.
+    const enc = testEncryption();
+    const keys = await derivePasscodeKeys('pass-phrase', enc);
+    const otherRes = await call('POST', '/api/letters', {
+      json: { visibility: 'passcode', passcode: keys.authKey, encryption: enc },
+      headers: { 'x-real-ip': '198.51.100.11' },
+    });
+    expect(otherRes.status).toBe(201);
+    const { id, editToken } = (await otherRes.json()) as { id: string; editToken: string };
+    const snap = snapshotWith();
+    const encSnap = await encryptLetterPayload(keys.encKey, id, { snapshot: snap, assetMap: {} });
+    expect(
+      (
+        await call('PUT', `/api/letters/${id}`, {
+          token: editToken,
+          json: {
+            visibility: 'passcode',
+            encryption: enc,
+            encryptedSnapshot: encSnap,
+            encryptedAssets: [],
+            preview: { from: snap.from, theme: snap.theme, sentAt: snap.sentAt },
+          },
+        })
+      ).status,
+    ).toBe(200);
+
+    for (let i = 0; i < MAX_FAILURES; i += 1) {
+      expect(await errorCode(await open(id, `wrong-${i}`))).toBe('wrong_passcode');
+    }
+    const blocked = await open(id, keys.authKey);
+    expect(blocked.status).toBe(429);
+    expect(await errorCode(blocked)).toBe('locked_out');
   });
 });
 
@@ -662,17 +920,35 @@ describe('theme', () => {
   });
 
   it('serves a snapshot stored with a retired theme id in its successor, sealed or open', async () => {
-    for (const visibility of ['link', 'passcode'] as const) {
-      const { id, editToken } = await create(visibility, visibility === 'passcode' ? 'open sesame' : undefined);
-      expect((await finalize(id, editToken, snapshotWith(), visibility)).status).toBe(200);
-      // A snapshot written by a server from before the theme was retired.
-      await env.storage.put(snapshotKey(id), JSON.stringify({ ...snapshotWith(), theme: 'night' }), 'application/json');
-      const body = (await (await call('GET', `/api/letters/${id}`)).json()) as {
-        theme?: string;
-        snapshot?: LetterSnapshot;
-      };
-      expect(body.theme ?? body.snapshot?.theme, visibility).toBe('afterhours');
-    }
+    // Link letter with a retired theme in snapshot.json.
+    const link = await create('link');
+    expect((await finalize(link.id, link.editToken, snapshotWith(), 'link')).status).toBe(200);
+    await env.storage.put(snapshotKey(link.id), JSON.stringify({ ...snapshotWith(), theme: 'night' }), 'application/json');
+    const linkBody = (await (await call('GET', `/api/letters/${link.id}`)).json()) as { snapshot?: LetterSnapshot };
+    expect(linkBody.snapshot?.theme).toBe('afterhours');
+
+    // E2EE passcode letter with a retired theme stored in meta.preview.
+    const enc = testEncryption();
+    const keys = await derivePasscodeKeys('open sesame', enc);
+    const priv = await create('passcode', keys.authKey, enc);
+    const snap = snapshotWith();
+    const encSnap = await encryptLetterPayload(keys.encKey, priv.id, { snapshot: snap, assetMap: {} });
+    expect(
+      (
+        await call('PUT', `/api/letters/${priv.id}`, {
+          token: priv.editToken,
+          json: {
+            visibility: 'passcode',
+            encryption: enc,
+            encryptedSnapshot: encSnap,
+            encryptedAssets: [],
+            preview: { from: snap.from, theme: 'night', sentAt: snap.sentAt },
+          },
+        })
+      ).status,
+    ).toBe(200);
+    const privBody = (await (await call('GET', `/api/letters/${priv.id}`)).json()) as { theme?: string };
+    expect(privBody.theme).toBe('afterhours');
   });
 
   it('treats a snapshot without a theme as plain', async () => {

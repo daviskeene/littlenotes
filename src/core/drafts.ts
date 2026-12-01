@@ -1,6 +1,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { parseBackupRecord, recordFor, type BackupRecord } from './backupStatus';
 import {
+  isAllowedImageType,
   isAssetHash,
   parseLetter,
   type AssetRef,
@@ -67,7 +68,7 @@ function parseStoredAsset(value: unknown): StoredAsset | null {
   if (typeof value !== 'object' || value === null) return null;
   const { hash, blob, mime } = value as Record<string, unknown>;
   if (!isAssetHash(hash) || !(blob instanceof Blob)) return null;
-  if (typeof mime !== 'string' || !mime.startsWith('image/')) return null;
+  if (!isAllowedImageType(mime)) return null;
   return { hash, blob, mime };
 }
 
@@ -113,8 +114,8 @@ export async function deleteLetter(id: string): Promise<void> {
  */
 export async function putAsset(blob: Blob): Promise<Pick<AssetRef, 'hash' | 'mime' | 'bytes'>> {
   const mime = blob.type;
-  if (!mime.startsWith('image/')) {
-    throw new TypeError(`Only images can be stored, got "${mime || 'unknown type'}".`);
+  if (!isAllowedImageType(mime)) {
+    throw new TypeError(`Only supported raster images can be stored, got "${mime || 'unknown type'}".`);
   }
   const hash = await sha256Hex(await blob.arrayBuffer());
   const database = await db();
@@ -307,7 +308,7 @@ export async function importBackup(file: Blob, options: ImportBackupOptions = {}
     for (const item of assets) {
       if (typeof item !== 'object' || item === null) continue;
       const { hash, mime, data } = item as Record<string, unknown>;
-      if (!isAssetHash(hash) || typeof mime !== 'string' || !mime.startsWith('image/')) continue;
+      if (!isAssetHash(hash) || !isAllowedImageType(mime)) continue;
       if (typeof data !== 'string') continue;
       const bytes = fromBase64(data);
       if (!bytes || (await sha256Hex(bytes.buffer)) !== hash) continue;

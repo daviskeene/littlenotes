@@ -7,9 +7,11 @@ const STATUS: Record<ServerErrorCode, number> = {
   invalid: 400,
   wrong_passcode: 401,
   forbidden: 403,
+  challenge_failed: 403,
   not_found: 404,
   too_large: 413,
   locked_out: 429,
+  rate_limited: 429,
   unavailable: 503,
 };
 

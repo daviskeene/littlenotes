@@ -1,5 +1,5 @@
 import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { AwsClient } from 'aws4fetch';
 
@@ -12,6 +12,8 @@ import { AwsClient } from 'aws4fetch';
 export interface StoredObject {
   body: Uint8Array<ArrayBuffer>;
   contentType: string;
+  /** Entity tag for conditional updates via `putIfMatch`. */
+  etag?: string;
 }
 
 export interface Storage {
@@ -19,6 +21,11 @@ export interface Storage {
   get(key: string): Promise<StoredObject | null>;
   /** Writes `body` at `key`, replacing any existing object. */
   put(key: string, body: Uint8Array<ArrayBuffer> | string, contentType: string): Promise<void>;
+  /**
+   * Conditionally replaces `key` only when its current `etag` still matches.
+   * Returns `true` when written, or `false` when another write won first.
+   */
+  putIfMatch(key: string, body: Uint8Array<ArrayBuffer> | string, contentType: string, etag: string): Promise<boolean>;
   /** Removes the object at `key`; removing a missing key is not an error. */
   delete(key: string): Promise<void>;
   /** Every key that starts with `prefix`, in no particular order. */
@@ -53,14 +60,36 @@ function toBytes(body: Uint8Array<ArrayBuffer> | string): Uint8Array<ArrayBuffer
  * parallel file under `root/types/`, for development and tests. Writes go to a
  * temporary file and are renamed into place so a reader never sees half a file.
  */
+function etagOf(bytes: Uint8Array): string {
+  return `"${createHash('sha256').update(bytes).digest('hex')}"`;
+}
+
 export class FileStorage implements Storage {
   private readonly objects: string;
   private readonly types: string;
+  private readonly locks = new Map<string, Promise<void>>();
 
   constructor(root: string) {
     const absolute = path.resolve(root);
     this.objects = path.join(absolute, 'objects');
     this.types = path.join(absolute, 'types');
+  }
+
+  private async withKeyLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.locks.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const next = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = prev.then(() => next);
+    this.locks.set(key, tail);
+    await prev;
+    try {
+      return await fn();
+    } finally {
+      release();
+      if (this.locks.get(key) === tail) this.locks.delete(key);
+    }
   }
 
   private resolve(base: string, key: string): string {
@@ -73,14 +102,15 @@ export class FileStorage implements Storage {
 
   async get(key: string): Promise<StoredObject | null> {
     try {
-      const body = await readFile(this.resolve(this.objects, key));
+      const raw = await readFile(this.resolve(this.objects, key));
+      const body = new Uint8Array(raw);
       let contentType = 'application/octet-stream';
       try {
         contentType = await readFile(this.resolve(this.types, key), 'utf8');
       } catch {
         // An object written without its type file is still served, as a generic binary.
       }
-      return { body: new Uint8Array(body), contentType };
+      return { body, contentType, etag: etagOf(body) };
     } catch (error) {
       if (isMissing(error)) return null;
       throw error;
@@ -88,8 +118,32 @@ export class FileStorage implements Storage {
   }
 
   async put(key: string, body: Uint8Array<ArrayBuffer> | string, contentType: string): Promise<void> {
-    await atomicWrite(this.resolve(this.types, key), contentType);
-    await atomicWrite(this.resolve(this.objects, key), toBytes(body));
+    await this.withKeyLock(key, async () => {
+      await atomicWrite(this.resolve(this.types, key), contentType);
+      await atomicWrite(this.resolve(this.objects, key), toBytes(body));
+    });
+  }
+
+  async putIfMatch(
+    key: string,
+    body: Uint8Array<ArrayBuffer> | string,
+    contentType: string,
+    etag: string,
+  ): Promise<boolean> {
+    return this.withKeyLock(key, async () => {
+      const objectPath = this.resolve(this.objects, key);
+      let current: Uint8Array;
+      try {
+        current = new Uint8Array(await readFile(objectPath));
+      } catch (error) {
+        if (isMissing(error)) return false;
+        throw error;
+      }
+      if (etagOf(current) !== etag) return false;
+      await atomicWrite(this.resolve(this.types, key), contentType);
+      await atomicWrite(objectPath, toBytes(body));
+      return true;
+    });
   }
 
   async delete(key: string): Promise<void> {
@@ -192,7 +246,12 @@ export class R2Storage implements Storage {
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`R2 GET failed with ${response.status}.`);
     const body = new Uint8Array(await response.arrayBuffer());
-    return { body, contentType: response.headers.get('Content-Type') ?? 'application/octet-stream' };
+    const etag = response.headers.get('ETag') ?? undefined;
+    return {
+      body,
+      contentType: response.headers.get('Content-Type') ?? 'application/octet-stream',
+      ...(etag ? { etag } : {}),
+    };
   }
 
   async put(key: string, body: Uint8Array<ArrayBuffer> | string, contentType: string): Promise<void> {
@@ -203,6 +262,27 @@ export class R2Storage implements Storage {
       body: bytes,
     });
     if (!response.ok) throw new Error(`R2 PUT failed with ${response.status}.`);
+  }
+
+  async putIfMatch(
+    key: string,
+    body: Uint8Array<ArrayBuffer> | string,
+    contentType: string,
+    etag: string,
+  ): Promise<boolean> {
+    const bytes = toBytes(body);
+    const response = await this.send(this.url(key), {
+      method: 'PUT',
+      headers: {
+        'Content-Type': contentType,
+        'Content-Length': String(bytes.byteLength),
+        'If-Match': etag,
+      },
+      body: bytes,
+    });
+    if (response.status === 412 || response.status === 404) return false;
+    if (!response.ok) throw new Error(`R2 conditional PUT failed with ${response.status}.`);
+    return true;
   }
 
   async delete(key: string): Promise<void> {

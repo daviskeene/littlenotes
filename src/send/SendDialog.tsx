@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ShuffleIcon } from '@phosphor-icons/react/dist/csr/Shuffle';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
 import { copy } from '../copy';
 import { BackupFormatError, getLetter, importBackup, localAssetResolver } from '../core/drafts';
 import { LIMITS, type Letter, type SentRecord, type Visibility } from '../core/model';
-import { deleteRemoteLetter, letterUrl, sendLetter, type SendProgress } from '../core/remote';
+import { generatePassphrase } from '../core/passphrase';
+import { deleteRemoteLetter, letterUrl, RemoteError, sendLetter, type SendProgress } from '../core/remote';
 import { NoteThumbnail } from '../read/NoteThumbnail';
 import { getTheme } from '../theme/themes';
 import { Button } from '../ui/Button';
@@ -14,6 +16,7 @@ import { SwapLabel } from '../ui/SwapLabel';
 import { saveBackupFile } from '../write/backupFile';
 import { copyText } from './clipboard';
 import { claimBackupHint, isBodyEmpty, safeLocalStorage, sendFailure, type SendFailure } from './sendLogic';
+import { TURNSTILE_SITE_KEY, TurnstileWidget } from './TurnstileWidget';
 import './SendDialog.css';
 
 export interface SendDialogProps {
@@ -61,6 +64,8 @@ function SendSheet({ letter, onClose, onLetterChange }: Omit<SendDialogProps, 'o
   const [backupMessage, setBackupMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [copied, setCopied] = useState<CopyTarget | null>(null);
   const [copyError, setCopyError] = useState<CopyTarget | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileReset, setTurnstileReset] = useState(0);
 
   const sheetRef = useRef<HTMLDivElement>(null);
   const linkRef = useRef<HTMLInputElement>(null);
@@ -104,7 +109,6 @@ function SendSheet({ letter, onClose, onLetterChange }: Omit<SendDialogProps, 'o
 
   function passcodeProblem(): boolean {
     if (!needsPasscode) return false;
-    if (passcode === '') return !keepsPasscode;
     return passcode.length < LIMITS.passcodeMinLength;
   }
 
@@ -124,8 +128,13 @@ function SendSheet({ letter, onClose, onLetterChange }: Omit<SendDialogProps, 'o
     }
 
     const firstSend = sent === null;
-    // An unchanged or empty passcode on a passcode letter is left out, which keeps the one already in force.
-    const unchanged = keepsPasscode && (passcode === '' || passcode === sent?.passcode);
+    if (firstSend && TURNSTILE_SITE_KEY && !turnstileToken) {
+      setFailure(sendFailure(new RemoteError('challenge_failed', ''), { online: true }));
+      return;
+    }
+
+    // An unchanged passcode on an already-E2EE letter is left out so the server keeps the existing salt and tokens.
+    const unchanged = keepsPasscode && Boolean(sent?.passcode) && passcode === sent?.passcode;
     const nextPasscode = needsPasscode && !unchanged ? passcode : undefined;
 
     setBusy('sending');
@@ -140,7 +149,15 @@ function SendSheet({ letter, onClose, onLetterChange }: Omit<SendDialogProps, 'o
     };
 
     try {
-      const record = await sendLetter({ ...letter, sent }, { visibility, passcode: nextPasscode }, onProgress);
+      const record = await sendLetter(
+        { ...letter, sent },
+        {
+          visibility,
+          passcode: nextPasscode,
+          ...(firstSend && turnstileToken ? { turnstileToken } : {}),
+        },
+        onProgress,
+      );
       commit(record);
       if (!mounted.current) return;
       setPasscode(record.passcode ?? '');
@@ -153,6 +170,7 @@ function SendSheet({ letter, onClose, onLetterChange }: Omit<SendDialogProps, 'o
     } catch (error) {
       const result = sendFailure(error, { online: isOnline() });
       if (result.forgetSent && sent) commit(null);
+      if (firstSend && TURNSTILE_SITE_KEY && mounted.current) setTurnstileReset((n) => n + 1);
       if (mounted.current) setFailure(result);
     } finally {
       if (mounted.current) {
@@ -397,7 +415,19 @@ function SendSheet({ letter, onClose, onLetterChange }: Omit<SendDialogProps, 'o
                   aria-invalid={passcodeInvalid}
                   aria-describedby={hint ? ruleId : undefined}
                 />
-                {sent?.passcode && passcode === sent.passcode && (
+                <IconButton
+                  className="sn-box__action"
+                  size="sm"
+                  label={copy.send.generatePasscode}
+                  icon={<ShuffleIcon aria-hidden="true" />}
+                  disabled={sending}
+                  onClick={() => {
+                    setPasscode(generatePassphrase());
+                    setPasscodeInvalid(false);
+                    setCopyError(null);
+                  }}
+                />
+                {passcode.length >= LIMITS.passcodeMinLength && (
                   <Button variant="secondary" size="sm" onClick={() => void copyValue('passcode')}>
                     <SwapLabel show={copied === 'passcode' ? 'b' : 'a'} a={copy.send.copyPasscode} b={copy.send.copied} />
                   </Button>
@@ -411,6 +441,15 @@ function SendSheet({ letter, onClose, onLetterChange }: Omit<SendDialogProps, 'o
             </div>
           </div>
         </div>
+
+        {sent === null && TURNSTILE_SITE_KEY && (
+          <TurnstileWidget
+            siteKey={TURNSTILE_SITE_KEY}
+            theme={getTheme(letter.theme).chrome}
+            resetKey={turnstileReset}
+            onToken={setTurnstileToken}
+          />
+        )}
 
         <p className="error-line" role="alert">
           {errorLine}

@@ -135,6 +135,14 @@
   border-radius: calc(var(--ui-radius-md) - 5px);
 }
 
+.sn-box__action {
+  color: var(--ui-label-2);
+}
+
+.sn-turnstile:not(:empty) {
+  margin-top: 16px;
+}
+
 /* Who can open it: the choice of link or passcode. */
 .sn-visibility {
   min-width: 0;

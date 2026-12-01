@@ -40,12 +40,19 @@ export interface SentRecord {
   sentAt: number;
   /**
    * The passcode a `passcode` letter was last sent with, so the writer can see
-   * and pass it on again. Kept only in this browser and its backups, and sent
-   * to the server only as part of a send. Absent for `link` letters and for
-   * records whose passcode this browser never saw, such as one restored from
-   * an older backup.
+   * and pass it on again. Kept only in this browser and its backups, and used
+   * locally to derive encryption and authentication keys. Absent for `link`
+   * letters and for records whose passcode this browser never saw, such as one
+   * restored from an older backup.
    */
   passcode?: string;
+  /**
+   * Per-letter KDF salt and iteration count for an end-to-end encrypted
+   * passcode letter, kept so updates that keep the same passcode derive the
+   * same server auth key and avoid invalidating active readers.
+   */
+  kdfSalt?: string;
+  kdfIterations?: number;
 }
 
 export interface Letter {
@@ -362,6 +369,13 @@ export function toSnapshot(letter: Letter, sentAt: number): LetterSnapshot {
   };
 }
 
+/** Raster image media types the app accepts locally and remotely. */
+export const ALLOWED_IMAGE_TYPES = ['image/webp', 'image/jpeg', 'image/png', 'image/gif', 'image/avif'] as const;
+
+export function isAllowedImageType(value: unknown): value is (typeof ALLOWED_IMAGE_TYPES)[number] {
+  return typeof value === 'string' && (ALLOWED_IMAGE_TYPES as readonly string[]).includes(value);
+}
+
 const HASH_PATTERN = /^[0-9a-f]{64}$/;
 
 /** True for a lowercase hex SHA-256 digest, the only form an asset hash may take. */
@@ -477,6 +491,18 @@ function parseSentRecord(value: unknown): SentRecord | null {
   // remote letter is still reachable with the edit token, and the writer can set a new one.
   if (visibility === 'passcode' && typeof value.passcode === 'string' && value.passcode !== '') {
     record.passcode = value.passcode;
+  }
+  if (
+    visibility === 'passcode' &&
+    typeof value.kdfSalt === 'string' &&
+    /^[A-Za-z0-9_-]{22}$/.test(value.kdfSalt) &&
+    typeof value.kdfIterations === 'number' &&
+    Number.isInteger(value.kdfIterations) &&
+    value.kdfIterations >= 100_000 &&
+    value.kdfIterations <= 2_000_000
+  ) {
+    record.kdfSalt = value.kdfSalt;
+    record.kdfIterations = value.kdfIterations;
   }
   return record;
 }

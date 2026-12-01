@@ -1,3 +1,4 @@
+import type { EncryptionParams } from '../core/e2ee';
 import type { LetterSnapshot } from '../core/model';
 import type { ErrorCode, FetchedLetter } from '../core/remote';
 import type { ThemeId } from '../theme/ids';
@@ -11,8 +12,21 @@ import type { ThemeId } from '../theme/ids';
 export type ReaderState =
   | { status: 'loading' }
   | { status: 'closed'; from: string; snapshot: LetterSnapshot }
-  | { status: 'sealed'; from: string; theme: ThemeId; sentAt: number | null; attempt: SealAttempt }
-  | { status: 'open'; snapshot: LetterSnapshot; accessToken?: string }
+  | {
+      status: 'sealed';
+      from: string;
+      theme: ThemeId;
+      sentAt: number | null;
+      encryption: EncryptionParams | null;
+      attempt: SealAttempt;
+    }
+  | {
+      status: 'open';
+      snapshot: LetterSnapshot;
+      accessToken?: string;
+      encKey?: CryptoKey;
+      assetMap?: Record<string, string>;
+    }
   | { status: 'notFound' }
   | { status: 'failed' };
 
@@ -30,7 +44,13 @@ export type ReaderEvent =
   | { type: 'retry' }
   | { type: 'opened' }
   | { type: 'passcodeSubmitted' }
-  | { type: 'passcodeAccepted'; snapshot: LetterSnapshot; accessToken: string }
+  | {
+      type: 'passcodeAccepted';
+      snapshot: LetterSnapshot;
+      accessToken: string;
+      encKey?: CryptoKey;
+      assetMap?: Record<string, string>;
+    }
   | { type: 'passcodeRejected'; code: ErrorCode; retryAfterSeconds?: number; now: number }
   | { type: 'lockExpired'; now: number };
 
@@ -58,6 +78,7 @@ export function readerReducer(state: ReaderState, event: ReaderEvent): ReaderSta
             from: event.letter.from,
             theme: event.letter.theme,
             sentAt: event.letter.sentAt,
+            encryption: event.letter.encryption,
             attempt: { kind: 'idle' },
           }
         : { status: 'closed', from: event.letter.snapshot.from, snapshot: event.letter.snapshot };
@@ -79,7 +100,13 @@ export function readerReducer(state: ReaderState, event: ReaderEvent): ReaderSta
 
     case 'passcodeAccepted':
       if (state.status !== 'sealed') return state;
-      return { status: 'open', snapshot: event.snapshot, accessToken: event.accessToken };
+      return {
+        status: 'open',
+        snapshot: event.snapshot,
+        accessToken: event.accessToken,
+        ...(event.encKey ? { encKey: event.encKey } : {}),
+        ...(event.assetMap ? { assetMap: event.assetMap } : {}),
+      };
 
     case 'passcodeRejected': {
       if (state.status !== 'sealed') return state;

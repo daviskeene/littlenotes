@@ -1,4 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  E2EE_VERSION,
+  KDF_MIN_ITERATIONS,
+  derivePasscodeKeys,
+  encryptLetterPayload,
+  newEncryptionSalt,
+} from '../../src/core/e2ee.js';
 import { handleRequest } from '../handler.js';
 import { metaKey } from '../letters.js';
 import { makeEnv, snapshotWith, type TestEnv } from '../test-helpers.js';
@@ -44,13 +51,37 @@ async function send(
   theme: string,
   visibility: 'link' | 'passcode' = 'link',
 ): Promise<{ id: string; editToken: string }> {
-  const passcode = visibility === 'passcode' ? 'secret-pass' : undefined;
-  const created = (await (await api('POST', '/api/letters', { visibility, passcode })).json()) as {
+  const snapshot = { ...snapshotWith(), from, theme, title: 'Private title' };
+  if (visibility === 'passcode') {
+    const encryption = { version: E2EE_VERSION, salt: newEncryptionSalt(), iterations: KDF_MIN_ITERATIONS };
+    const { authKey, encKey } = await derivePasscodeKeys('secret-pass', encryption);
+    const created = (await (
+      await api('POST', '/api/letters', { visibility: 'passcode', passcode: authKey, encryption })
+    ).json()) as { id: string; editToken: string };
+    const encryptedSnapshot = await encryptLetterPayload(encKey, created.id, {
+      snapshot: { ...snapshot, theme: 'plain' },
+      assetMap: {},
+    });
+    const response = await api(
+      'PUT',
+      `/api/letters/${created.id}`,
+      {
+        visibility: 'passcode',
+        encryption,
+        encryptedSnapshot,
+        encryptedAssets: [],
+        preview: { from, theme, sentAt: snapshot.sentAt },
+      },
+      created.editToken,
+    );
+    expect(response.status).toBe(200);
+    return created;
+  }
+  const created = (await (await api('POST', '/api/letters', { visibility })).json()) as {
     id: string;
     editToken: string;
   };
-  const snapshot = { ...snapshotWith(), from, theme, title: 'Private title' };
-  const response = await api('PUT', `/api/letters/${created.id}`, { snapshot, visibility, passcode }, created.editToken);
+  const response = await api('PUT', `/api/letters/${created.id}`, { snapshot, visibility }, created.editToken);
   expect(response.status).toBe(200);
   return created;
 }

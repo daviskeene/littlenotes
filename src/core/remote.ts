@@ -2,28 +2,44 @@
  * Client for the letters API. The server implements this same contract:
  *
  * ```
- * POST   /api/letters                      body { visibility, passcode? }            -> 201 { id, editToken }
- * PUT    /api/letters/:id                  auth edit token; body { snapshot, visibility, passcode? } -> 200 { ok: true }
- *           (finalises a send: every asset in snapshot.assets must already be uploaded; unreferenced assets are deleted;
- *            passcode omitted on an update keeps the existing one)
- * PUT    /api/letters/:id/assets/:hash     auth edit token; raw bytes body, Content-Type = mime -> 200 { ok: true }  (idempotent)
+ * POST   /api/letters                      body { visibility, passcode?, encryption?, turnstileToken? } -> 201 { id, editToken }
+ * PUT    /api/letters/:id                  auth edit token;
+ *           link:     body { visibility: 'link', snapshot } -> 200 { ok: true }
+ *           passcode: body { visibility: 'passcode', passcode?, encryption, encryptedSnapshot, encryptedAssets, preview } -> 200 { ok: true }
+ * PUT    /api/letters/:id/assets/:hash     auth edit token; raw bytes body, Content-Type = mime or application/octet-stream -> 200 { ok: true }
  * DELETE /api/letters/:id                  auth edit token -> 200 { ok: true }
- * GET    /api/letters/:id                  -> 200 { locked: false, snapshot } | 200 { locked: true, from, theme, sentAt }
- * POST   /api/letters/:id/open             body { passcode } -> 200 { snapshot, accessToken }
- * GET    /api/letters/:id/assets/:hash     ?t=accessToken for passcode letters -> image bytes, immutable cache
+ * GET    /api/letters/:id                  -> 200 { locked: false, snapshot } | 200 { locked: true, from, theme, sentAt, encryption? }
+ * POST   /api/letters/:id/open             body { passcode } -> 200 { snapshot | encryptedSnapshot, accessToken }
+ * GET    /api/letters/:id/assets/:hash     Authorization: Bearer <accessToken> for passcode letters -> bytes, immutable cache
  * ```
  *
  * Auth for writes is `Authorization: Bearer <editToken>`.
  *
  * Errors are JSON `{ error: { code, message, retryAfterSeconds? } }` with codes:
- * `not_found` (404), `forbidden` (403), `wrong_passcode` (401),
- * `locked_out` (429, with retryAfterSeconds), `too_large` (413), `invalid` (400),
- * and `unavailable` (5xx or network failure, synthesised by the client).
+ * `not_found` (404), `forbidden` (403), `challenge_failed` (403),
+ * `wrong_passcode` (401), `locked_out` (429), `rate_limited` (429),
+ * `too_large` (413), `invalid` (400), and `unavailable` (5xx or network failure).
  */
 
 import { getAsset } from './drafts';
 import {
+  E2EE_VERSION,
+  KDF_ITERATIONS,
+  decryptAssetBytes,
+  decryptLetterPayload,
+  derivePasscodeKeys,
+  encryptAssetBytes,
+  encryptLetterPayload,
+  isEncryptedSnapshot,
+  isEncryptionParams,
+  newEncryptionSalt,
+  sha256HexBytes,
+  type EncryptedSnapshot,
+  type EncryptionParams,
+} from './e2ee';
+import {
   LIMITS,
+  isAllowedImageType,
   parseSnapshot,
   toSnapshot,
   type AssetRef,
@@ -37,8 +53,10 @@ import { parseThemeId, type ThemeId } from '../theme/ids';
 export type ErrorCode =
   | 'not_found'
   | 'forbidden'
+  | 'challenge_failed'
   | 'wrong_passcode'
   | 'locked_out'
+  | 'rate_limited'
   | 'too_large'
   | 'invalid'
   | 'unavailable';
@@ -46,8 +64,10 @@ export type ErrorCode =
 const ERROR_CODES: readonly ErrorCode[] = [
   'not_found',
   'forbidden',
+  'challenge_failed',
   'wrong_passcode',
   'locked_out',
+  'rate_limited',
   'too_large',
   'invalid',
   'unavailable',
@@ -56,7 +76,7 @@ const ERROR_CODES: readonly ErrorCode[] = [
 /** Any failure talking to the API, reduced to one of the contract's error codes. */
 export class RemoteError extends Error {
   readonly code: ErrorCode;
-  /** Seconds until another passcode attempt is allowed; set only for `locked_out`. */
+  /** Seconds until another attempt is allowed; set for `locked_out` and `rate_limited`. */
   readonly retryAfterSeconds: number | undefined;
 
   constructor(code: ErrorCode, message: string, retryAfterSeconds?: number) {
@@ -69,12 +89,22 @@ export class RemoteError extends Error {
 
 /**
  * What `GET /api/letters/:id` returns: the letter itself, or, while a passcode
- * is required, only its sender, theme and send time. `sentAt` is null when the
- * server does not say, so the reader can leave the date out.
+ * is required, only its sender, theme, send time, and E2EE KDF parameters
+ * (`encryption` is null only for legacy plaintext passcode letters).
  */
 export type FetchedLetter =
   | { locked: false; snapshot: LetterSnapshot }
-  | { locked: true; from: string; theme: ThemeId; sentAt: number | null };
+  | { locked: true; from: string; theme: ThemeId; sentAt: number | null; encryption: EncryptionParams | null };
+
+/** Result of opening a passcode-protected letter. */
+export interface OpenedLetter {
+  snapshot: LetterSnapshot;
+  accessToken: string;
+  /** Present for E2EE letters so images can be decrypted in memory. */
+  encKey?: CryptoKey;
+  /** Maps plaintext asset hashes in `snapshot.assets` to their encrypted storage hashes. */
+  assetMap?: Record<string, string>;
+}
 
 /** Reported by `sendLetter` before each step so the UI can show how far a send has got. */
 export interface SendProgress {
@@ -86,6 +116,7 @@ export interface SendProgress {
 }
 
 const API = '/api/letters';
+const ENCRYPTED_MIME = 'application/octet-stream';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -126,7 +157,7 @@ async function errorFrom(response: Response): Promise<RemoteError> {
       : fallback;
   const message = typeof error.message === 'string' ? error.message : `Request failed with ${response.status}.`;
   let retryAfter = typeof error.retryAfterSeconds === 'number' ? error.retryAfterSeconds : undefined;
-  if (retryAfter === undefined && code === 'locked_out') {
+  if (retryAfter === undefined && (code === 'locked_out' || code === 'rate_limited')) {
     const header = Number(response.headers.get('Retry-After'));
     if (Number.isFinite(header) && header > 0) retryAfter = header;
   }
@@ -179,6 +210,8 @@ function letterPath(remoteId: string): string {
 export function createLetter(options: {
   visibility: Visibility;
   passcode?: string;
+  encryption?: EncryptionParams;
+  turnstileToken?: string;
 }): Promise<{ id: string; editToken: string }> {
   return request(API, jsonInit('POST', options), (body) =>
     isRecord(body) && typeof body.id === 'string' && body.id && typeof body.editToken === 'string' && body.editToken
@@ -187,34 +220,47 @@ export function createLetter(options: {
   );
 }
 
-/** Uploads one image's bytes. Uploading the same hash again is harmless. */
+/** Uploads one image or encrypted asset blob. Uploading the same hash again is harmless. */
 export async function uploadAsset(
   remoteId: string,
   editToken: string,
   asset: Pick<AssetRef, 'hash' | 'mime'>,
-  data: Blob,
+  data: Blob | Uint8Array<ArrayBuffer>,
+  options: { resetPending?: boolean } = {},
 ): Promise<void> {
+  const headers: Record<string, string> = {
+    'Content-Type': asset.mime,
+    Authorization: `Bearer ${editToken}`,
+  };
+  if (options.resetPending) headers['X-Reset-Pending'] = '1';
   await request(
     `${letterPath(remoteId)}/assets/${asset.hash}`,
     {
       method: 'PUT',
-      headers: { 'Content-Type': asset.mime, Authorization: `Bearer ${editToken}` },
+      headers,
       body: data,
     },
     parseOk,
   );
 }
 
+export type FinalizeBody =
+  | { visibility: 'link'; snapshot: LetterSnapshot }
+  | {
+      visibility: 'passcode';
+      passcode?: string;
+      encryption: EncryptionParams;
+      encryptedSnapshot: EncryptedSnapshot;
+      encryptedAssets: string[];
+      preview: { from: string; theme: ThemeId; sentAt: number };
+    };
+
 /**
- * Publishes `snapshot` as the letter's content. Every asset it lists must
- * already be uploaded; the server deletes any it no longer lists. Omitting
- * `passcode` on an update keeps the existing one.
+ * Publishes the letter's content. Every asset listed must already be uploaded;
+ * the server deletes any it no longer lists. Omitting `passcode` on an update
+ * keeps the existing one when encryption parameters are unchanged.
  */
-export async function finalizeLetter(
-  remoteId: string,
-  editToken: string,
-  body: { snapshot: LetterSnapshot; visibility: Visibility; passcode?: string },
-): Promise<void> {
+export async function finalizeLetter(remoteId: string, editToken: string, body: FinalizeBody): Promise<void> {
   await request(letterPath(remoteId), jsonInit('PUT', body, editToken), parseOk);
 }
 
@@ -235,7 +281,14 @@ export function fetchLetter(remoteId: string): Promise<FetchedLetter> {
       if (typeof body.from !== 'string') return null;
       const sentAt =
         typeof body.sentAt === 'number' && Number.isFinite(body.sentAt) && body.sentAt >= 0 ? body.sentAt : null;
-      return { locked: true, from: body.from, theme: parseThemeId(body.theme), sentAt };
+      const encryption =
+        body.encryption === undefined || body.encryption === null
+          ? null
+          : isEncryptionParams(body.encryption)
+            ? body.encryption
+            : undefined;
+      if (encryption === undefined) return null;
+      return { locked: true, from: body.from, theme: parseThemeId(body.theme), sentAt, encryption };
     }
     if (body.locked !== false) return null;
     const snapshot = parseSnapshot(body.snapshot);
@@ -244,14 +297,39 @@ export function fetchLetter(remoteId: string): Promise<FetchedLetter> {
 }
 
 /**
- * Opens a passcode letter. The returned access token authorises its image
- * URLs through `remoteAssetUrl`. Fails with `wrong_passcode` or, after too
- * many attempts, `locked_out`.
+ * Opens a passcode letter. For E2EE letters (`encryption` present), derives
+ * `authKey` + `encKey` locally, unlocks the ciphertext with `authKey`, and
+ * decrypts the snapshot in memory. Legacy plaintext passcode letters
+ * (`encryption` null) continue to open directly for backward compatibility.
  */
-export function openLetter(
+export async function openLetter(
   remoteId: string,
   passcode: string,
-): Promise<{ snapshot: LetterSnapshot; accessToken: string }> {
+  encryption: EncryptionParams | null = null,
+): Promise<OpenedLetter> {
+  if (encryption) {
+    const { authKey, encKey } = await derivePasscodeKeys(passcode, encryption);
+    const response = await request(
+      `${letterPath(remoteId)}/open`,
+      jsonInit('POST', { passcode: authKey }),
+      (body) => {
+        if (!isRecord(body) || typeof body.accessToken !== 'string') return null;
+        if (!isEncryptedSnapshot(body.encryptedSnapshot)) return null;
+        return { encryptedSnapshot: body.encryptedSnapshot, accessToken: body.accessToken };
+      },
+    );
+    const decrypted = await decryptLetterPayload(encKey, remoteId, response.encryptedSnapshot);
+    if (!decrypted) {
+      throw new RemoteError('wrong_passcode', 'That passcode is not right.');
+    }
+    return {
+      snapshot: decrypted.snapshot,
+      accessToken: response.accessToken,
+      encKey,
+      assetMap: decrypted.assetMap,
+    };
+  }
+
   return request(`${letterPath(remoteId)}/open`, jsonInit('POST', { passcode }), (body) => {
     if (!isRecord(body) || typeof body.accessToken !== 'string') return null;
     const snapshot = parseSnapshot(body.snapshot);
@@ -259,10 +337,47 @@ export function openLetter(
   });
 }
 
-/** The URL an `<img>` loads for one of a sent letter's images. */
-export function remoteAssetUrl(remoteId: string, hash: string, accessToken?: string): string {
-  const url = `${letterPath(remoteId)}/assets/${encodeURIComponent(hash)}`;
-  return accessToken ? `${url}?t=${encodeURIComponent(accessToken)}` : url;
+/** The public URL an `<img>` loads directly for a `link` letter's images. */
+export function remoteAssetUrl(remoteId: string, hash: string): string {
+  return `${letterPath(remoteId)}/assets/${encodeURIComponent(hash)}`;
+}
+
+/**
+ * Fetches a private passcode letter's asset using `Authorization: Bearer`
+ * (never in the query string), decrypting it in memory for E2EE letters.
+ */
+export async function fetchRemoteAsset(
+  remoteId: string,
+  plainHash: string,
+  options: {
+    accessToken: string;
+    mime: string;
+    encKey?: CryptoKey;
+    cipherHash?: string;
+  },
+): Promise<Blob> {
+  if (!isAllowedImageType(options.mime)) throw new RemoteError('invalid', 'Unsupported image type.');
+  const storageHash = options.encKey ? options.cipherHash : plainHash;
+  if (!storageHash) throw new RemoteError('not_found', 'This image does not exist.');
+
+  let response: Response;
+  try {
+    response = await fetch(remoteAssetUrl(remoteId, storageHash), {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${options.accessToken}` },
+    });
+  } catch {
+    throw new RemoteError('unavailable', 'The server could not be reached.');
+  }
+  if (!response.ok) throw await errorFrom(response);
+
+  const wireBytes = new Uint8Array(await response.arrayBuffer());
+  if (options.encKey) {
+    const plain = await decryptAssetBytes(options.encKey, remoteId, plainHash, wireBytes);
+    if (!plain) throw new RemoteError('unavailable', 'The image could not be decrypted.');
+    return new Blob([plain], { type: options.mime });
+  }
+  return new Blob([wireBytes], { type: options.mime });
 }
 
 /** The absolute link a writer shares with the friend. */
@@ -273,22 +388,26 @@ export function letterUrl(remoteId: string): string {
 /**
  * Sends a draft: reserves a remote letter on the first send (later sends
  * update the same one), uploads every image from IndexedDB, then finalises the
- * snapshot. Limits are checked before anything is uploaded. Returns the
- * `SentRecord` the caller should store on the letter; for a passcode letter
- * it carries the passcode now in force, when this browser knows it.
+ * snapshot. Passcode letters are end-to-end encrypted in the browser before
+ * anything is uploaded.
  */
 export async function sendLetter(
   letter: Letter,
-  options: { visibility: Visibility; passcode?: string },
+  options: { visibility: Visibility; passcode?: string; turnstileToken?: string },
   onProgress?: (progress: SendProgress) => void,
 ): Promise<SentRecord> {
-  const { visibility } = options;
-  const passcode = options.passcode === '' ? undefined : options.passcode;
-  if (passcode !== undefined && passcode.length < LIMITS.passcodeMinLength) {
+  const { visibility, turnstileToken } = options;
+  const givenPasscode = options.passcode === '' ? undefined : options.passcode;
+  if (givenPasscode !== undefined && givenPasscode.length < LIMITS.passcodeMinLength) {
     throw new RemoteError('invalid', `A passcode needs at least ${LIMITS.passcodeMinLength} characters.`);
   }
-  // An update may keep the existing passcode, but a letter becoming private needs a new one.
-  if (visibility === 'passcode' && passcode === undefined && letter.sent?.visibility !== 'passcode') {
+
+  // E2EE requires the plaintext passcode locally to encrypt the updated content.
+  const effectivePasscode =
+    visibility === 'passcode'
+      ? givenPasscode ?? (letter.sent?.visibility === 'passcode' ? letter.sent.passcode : undefined)
+      : undefined;
+  if (visibility === 'passcode' && !effectivePasscode) {
     throw new RemoteError('invalid', 'A passcode is required.');
   }
 
@@ -310,27 +429,106 @@ export async function sendLetter(
   }
   if (size > LIMITS.letterBytes) throw new RemoteError('too_large', 'This letter is too large to send.');
 
+  if (visibility === 'passcode' && effectivePasscode) {
+    const keepingSameE2eePasscode =
+      letter.sent?.visibility === 'passcode' &&
+      givenPasscode === undefined &&
+      Boolean(letter.sent.kdfSalt) &&
+      Boolean(letter.sent.kdfIterations);
+
+    const encryption: EncryptionParams = keepingSameE2eePasscode
+      ? {
+          version: E2EE_VERSION,
+          salt: letter.sent!.kdfSalt!,
+          iterations: letter.sent!.kdfIterations!,
+        }
+      : {
+          version: E2EE_VERSION,
+          salt: newEncryptionSalt(),
+          iterations: KDF_ITERATIONS,
+        };
+
+    const { authKey, encKey } = await derivePasscodeKeys(effectivePasscode, encryption);
+
+    let remoteId: string;
+    let editToken: string;
+    if (letter.sent) {
+      ({ remoteId, editToken } = letter.sent);
+    } else {
+      onProgress?.({ stage: 'creating', uploaded: 0, total });
+      const created = await createLetter({
+        visibility: 'passcode',
+        passcode: authKey,
+        encryption,
+        ...(turnstileToken ? { turnstileToken } : {}),
+      });
+      remoteId = created.id;
+      editToken = created.editToken;
+    }
+
+    const assetMap: Record<string, string> = {};
+    const encryptedAssets: string[] = [];
+    for (let i = 0; i < total; i += 1) {
+      onProgress?.({ stage: 'uploading', uploaded: i, total });
+      const plainHash = snapshot.assets[i].hash;
+      const plainBytes = new Uint8Array(await blobs[i].arrayBuffer());
+      const cipherBytes = await encryptAssetBytes(encKey, remoteId, plainHash, plainBytes);
+      const cipherHash = await sha256HexBytes(cipherBytes);
+      await uploadAsset(
+        remoteId,
+        editToken,
+        { hash: cipherHash, mime: ENCRYPTED_MIME },
+        cipherBytes,
+        { resetPending: i === 0 && Boolean(letter.sent) },
+      );
+      assetMap[plainHash] = cipherHash;
+      encryptedAssets.push(cipherHash);
+    }
+
+    onProgress?.({ stage: 'finalizing', uploaded: total, total });
+    const encryptedSnapshot = await encryptLetterPayload(encKey, remoteId, { snapshot, assetMap });
+    await finalizeLetter(remoteId, editToken, {
+      visibility: 'passcode',
+      ...(!keepingSameE2eePasscode ? { passcode: authKey } : {}),
+      encryption,
+      encryptedSnapshot,
+      encryptedAssets,
+      preview: { from: snapshot.from, theme: snapshot.theme, sentAt: snapshot.sentAt },
+    });
+
+    return {
+      remoteId,
+      editToken,
+      visibility: 'passcode',
+      sentAt,
+      passcode: effectivePasscode,
+      kdfSalt: encryption.salt,
+      kdfIterations: encryption.iterations,
+    };
+  }
+
   let remoteId: string;
   let editToken: string;
   if (letter.sent) {
     ({ remoteId, editToken } = letter.sent);
   } else {
     onProgress?.({ stage: 'creating', uploaded: 0, total });
-    const created = await createLetter({ visibility, passcode });
+    const created = await createLetter({
+      visibility: 'link',
+      ...(turnstileToken ? { turnstileToken } : {}),
+    });
     remoteId = created.id;
     editToken = created.editToken;
   }
 
   for (let i = 0; i < total; i += 1) {
     onProgress?.({ stage: 'uploading', uploaded: i, total });
-    await uploadAsset(remoteId, editToken, snapshot.assets[i], blobs[i]);
+    await uploadAsset(remoteId, editToken, snapshot.assets[i], blobs[i], {
+      resetPending: i === 0 && Boolean(letter.sent),
+    });
   }
 
   onProgress?.({ stage: 'finalizing', uploaded: total, total });
-  await finalizeLetter(remoteId, editToken, { snapshot, visibility, passcode });
-  const record: SentRecord = { remoteId, editToken, visibility, sentAt };
-  // An update that omits the passcode keeps the server's existing one, so the remembered copy stays valid.
-  const kept = passcode ?? (letter.sent?.visibility === 'passcode' ? letter.sent.passcode : undefined);
-  if (visibility === 'passcode' && kept !== undefined) record.passcode = kept;
-  return record;
+  await finalizeLetter(remoteId, editToken, { snapshot, visibility: 'link' });
+  return { remoteId, editToken, visibility: 'link', sentAt };
 }
