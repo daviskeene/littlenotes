@@ -56,6 +56,19 @@ describe('collages on a phone', () => {
     expect(collageLayout([text, sticker(0.1, 0.2), empty, empty, text])).toEqual([null, null, null, null, null]);
   });
 
+  it('keeps no arrangement when a photo starts outside its run’s room, across text', () => {
+    // One empty line makes about 0.08 of room; the second photo starts 0.4 down, over the text that follows.
+    const layout = collageLayout([text, photo(0, 0.5, 0.02), photo(0.1, 0.8, 0.4), empty, text, empty, empty, text]);
+    expect(layout).toEqual(layout.map(() => null));
+    // Above the run, across the text before it.
+    expect(collageLayout([text, photo(0, 0.5, -0.3), empty, text])).toEqual([null, null, null, null]);
+  });
+
+  it('keeps a photo anchored after some of its run’s empty lines and reaching back up into them', () => {
+    const layout = collageLayout([text, empty, empty, empty, photo(0, 0.5, -0.2), text]);
+    expect(layout[4]).toEqual({ scale: 2, left: 0 });
+  });
+
   it('treats each run on its own', () => {
     const layout = collageLayout([photo(0, 0.5), empty, text, photo(0.25, 0.5), empty]);
     expect(layout[0]).toEqual({ scale: 2, left: 0 });

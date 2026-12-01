@@ -147,14 +147,18 @@ describe('re-anchoring', () => {
     { pos: 30, top: 900 },
   ];
 
-  it('keeps a photo at its anchor while it stays near it', () => {
-    expect(chooseAnchor({ photoTop: 100 + REANCHOR_DISTANCE * column, currentTop: 100, column, candidates })).toBeNull();
-    expect(chooseAnchor({ photoTop: 20, currentTop: 100, column, candidates })).toBeNull();
+  it('keeps a photo at its anchor while no other place is nearer its top', () => {
+    expect(chooseAnchor({ photoTop: 140, currentTop: 100, column, candidates })).toBeNull();
+    expect(chooseAnchor({ photoTop: 20, currentTop: 0, column, candidates })).toBeNull();
+    // Midway between two places, within the margin, it stays where it is.
+    expect(chooseAnchor({ photoTop: 250 + REANCHOR_DISTANCE * column * 0.4, currentTop: 100, column, candidates })).toBeNull();
   });
 
-  it('moves a photo dragged far to the nearest block', () => {
+  it('moves a photo to the place nearest its top, however short the move', () => {
     expect(chooseAnchor({ photoTop: 850, currentTop: 100, column, candidates })).toEqual({ pos: 30, top: 900 });
     expect(chooseAnchor({ photoTop: 380, currentTop: 900, column, candidates })).toEqual({ pos: 20, top: 400 });
+    // Past one short block: nearer the place after it than its anchor before it.
+    expect(chooseAnchor({ photoTop: 20, currentTop: 100, column, candidates })).toEqual({ pos: 0, top: 0 });
   });
 
   it('stays when no other place is closer than the current anchor', () => {
