@@ -49,7 +49,7 @@ function num(value: unknown): number | null {
 /** An estimate of how tall a top-level block is, in column widths. */
 function blockDepth(node: JSONContent): number {
   if (node.type === IMAGE_NODE) {
-    // A card shows the note as a phone lays it out, where a free photo sits in the text, at least 72% of the column wide.
+    // Counted as a phone lays out a free photo outside a collage, in the text at least 72% of the column wide; in a collage it takes less room, so the estimate stays generous.
     const stored = Math.min(1, Math.max(0, num(node.attrs?.[IMAGE_ATTRS.width]) ?? 1));
     const width = node.attrs?.[IMAGE_ATTRS.placement] === 'free' ? Math.max(stored, 0.72) : stored;
     return width * PHOTO_RATIO + BLOCK_GAP;

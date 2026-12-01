@@ -126,6 +126,13 @@ function spanFactor(aspect: number, rotate: number): number {
   return Math.abs(Math.cos(rad)) + aspect * Math.abs(Math.sin(rad));
 }
 
+/** Left and right edges of the drawn, rotated box of an object at `x`, `width` wide, in column widths. */
+export function drawnExtent(x: number, width: number, aspect: number, rotate: number): [number, number] {
+  const centre = x + width / 2;
+  const half = (width * spanFactor(aspect, rotate)) / 2;
+  return [centre - half, centre + half];
+}
+
 /** True when the rotated photo's drawn box lies within the column plus its overhang on both sides. */
 export function fitsPaper(x: number, width: number, aspect: number, rotate: number): boolean {
   const centre = x + width / 2;

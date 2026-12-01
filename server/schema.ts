@@ -8,6 +8,8 @@ import {
   IMAGE_PLACEMENTS,
   isAssetHash,
   isStickerId,
+  PHOTO_STICKER_KEYS,
+  PHOTO_STICKER_LIMITS,
   STICKER_ATTRS,
   STICKER_LIMITS,
   STICKER_NODE,
@@ -50,6 +52,32 @@ const oneOf =
   (value) =>
     allowed.includes(value);
 
+/**
+ * A photo's stickers: an array of at most `PHOTO_STICKER_LIMITS.count`
+ * records, each with exactly the fields of a `PhotoSticker`, a built-in
+ * sticker id and every number within its range. A sticker stuck on a photo
+ * lives inside that photo's node, so it can only ever refer to the photo it
+ * is stored in.
+ */
+function isPhotoStickers(value: unknown): boolean {
+  if (!Array.isArray(value) || value.length > PHOTO_STICKER_LIMITS.count) return false;
+  const { edge, width, rotate, z } = PHOTO_STICKER_LIMITS;
+  return value.every((item) => {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) return false;
+    const keys = Object.keys(item);
+    if (keys.length !== PHOTO_STICKER_KEYS.length || !PHOTO_STICKER_KEYS.every((name) => keys.includes(name))) return false;
+    const record = item as Record<string, unknown>;
+    return (
+      isStickerId(record.sticker) &&
+      numberInRange(-edge, 1 + edge)(record.x) &&
+      numberInRange(-edge, 1 + edge)(record.y) &&
+      numberInRange(width.min, width.max)(record.width) &&
+      numberInRange(-rotate, rotate)(record.rotate) &&
+      intInRange(0, z)(record.z)
+    );
+  });
+}
+
 interface NodeRule {
   attrs: Record<string, AttrCheck>;
   /** Text nodes carry `text` and marks and nothing else. */
@@ -80,6 +108,7 @@ const NODES: Record<string, NodeRule> = {
       [IMAGE_ATTRS.y]: numberInRange(-FREE_IMAGE_LIMITS.y, FREE_IMAGE_LIMITS.y),
       [IMAGE_ATTRS.rotate]: numberInRange(-FREE_IMAGE_LIMITS.rotate, FREE_IMAGE_LIMITS.rotate),
       [IMAGE_ATTRS.z]: intInRange(0, FREE_IMAGE_LIMITS.z),
+      [IMAGE_ATTRS.stickers]: isPhotoStickers,
     },
     leaf: true,
   },

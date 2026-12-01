@@ -145,6 +145,12 @@ export const IMAGE_ATTRS = {
   rotate: 'rotate',
   /** Free photos only: stacking order among free photos, an integer from 0 to `FREE_IMAGE_LIMITS.z`; higher draws on top. */
   z: 'z',
+  /**
+   * Stickers stuck on the photo, as `PhotoSticker`s, drawn on it wherever and
+   * however large it is drawn. Absent on photos stored before stickers could
+   * be stuck on photos; see `inferPhotoStickers` for how those are read.
+   */
+  stickers: 'stickers',
 } as const;
 
 /**
@@ -169,6 +175,37 @@ export const FREE_IMAGE_LIMITS = {
   z: 999,
 } as const;
 
+/**
+ * A sticker stuck on a photo, in the photo's own frame: `x` and `y` are its
+ * left and top edges as fractions of the photo's width and height, `width` is
+ * its width as a fraction of the photo's width, `rotate` its turn relative to
+ * the photo's in degrees, and `z` its order among the photo's stickers. A
+ * sticker may hang past the photo's edges, within `PHOTO_STICKER_LIMITS.edge`.
+ */
+export interface PhotoSticker {
+  sticker: StickerId;
+  x: number;
+  y: number;
+  width: number;
+  rotate: number;
+  z: number;
+}
+
+/** The fields of a `PhotoSticker`, which a stored one must have exactly. */
+export const PHOTO_STICKER_KEYS = ['sticker', 'x', 'y', 'width', 'rotate', 'z'] as const;
+
+/** Ranges of a `PhotoSticker`, shared by the editor and the server's validator. */
+export const PHOTO_STICKER_LIMITS = {
+  /** Most stickers on one photo. */
+  count: 24,
+  /** How far past the photo's edges a sticker's left and top edges may be, as fractions of the photo. */
+  edge: 0.5,
+  width: { min: 0.02, max: 1 },
+  /** Largest turn either way, relative to the photo, in degrees. */
+  rotate: 45,
+  z: 999,
+} as const;
+
 export interface ImageAttrs {
   hash: string;
   alt: string;
@@ -178,6 +215,7 @@ export interface ImageAttrs {
   y?: number;
   rotate?: number;
   z?: number;
+  stickers?: PhotoSticker[];
 }
 
 /**

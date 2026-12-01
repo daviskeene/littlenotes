@@ -22,6 +22,7 @@ import type { Theme } from './themes';
  *   --note-title-tracking     Title `letter-spacing`, in em.
  *   --note-title-variation    Title `font-variation-settings`, or 'normal'.
  *   --note-body-size          Body size on a wide screen, in px.
+ *   --note-body-size-n        The same size as a plain number, for sizes computed from it in CSS.
  *   --note-body-leading       Body `line-height`, unitless.
  *   --note-body-strong        Weight of bold body text.
  *
@@ -114,6 +115,7 @@ export function themeVars(theme: Theme): CSSProperties & Record<NoteVar, string>
     '--note-title-tracking': `${title.tracking}em`,
     '--note-title-variation': title.variation,
     '--note-body-size': `${body.size}px`,
+    '--note-body-size-n': String(body.size),
     '--note-body-leading': String(body.leading),
     '--note-body-strong': String(body.strong),
 
