@@ -1,8 +1,8 @@
-# /notes
+# Little Notes
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 
-/notes is a place to write a letter to a friend and send it. You write on a single sheet of paper, add photos and song links, and send it as a link that anyone can open or that asks for a passcode first. Drafts stay in your browser until you send them, and there are no accounts.
+Little Notes is a place to write a letter to a friend and send it. You write on a single sheet of paper, add photos and song links, and send it as a link that anyone can open or that asks for a passcode first. Drafts stay in your browser until you send them, and there are no accounts.
 
 ## Running it
 
@@ -21,7 +21,7 @@ The app deploys to Vercel as a static Vite build with four Node.js functions: `a
 3. Recommended for public deployments:
    - Set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (or connect Upstash via Vercel Storage, which sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`) for atomic passcode lockout with exponential backoff and per-IP rate limiting on note creation and passcode opens. Without Upstash, passcode lockout still runs atomically using R2 conditional `If-Match` writes on `meta.json`.
    - Set `TURNSTILE_SECRET_KEY` and `VITE_TURNSTILE_SITE_KEY` (from a Cloudflare Turnstile widget in Managed/Interaction-only mode) to guard `POST /api/letters` against automated storage abuse.
-4. Optionally set `SITE_URL` to the public origin, such as `https://notes.example.com`, for the absolute URLs in the site's own preview tags; without it a production build uses the project's production domain.
+4. Optionally set `SITE_URL` to the public origin, such as `https://sendlittlenotes.com`, for the absolute URLs in the site's own preview tags; without it a production build uses the project's production domain.
 5. Deploy. The `crons` entry in `vercel.json` calls `GET /api/sweep` once a day at 04:17 UTC, and Vercel sends `Authorization: Bearer $CRON_SECRET` with it; any other caller gets 401. Cron jobs run only on the production deployment, and on the Hobby plan Vercel may run a daily job at any time within the scheduled hour. To run the sweep by hand, call it with the same header: `curl -H "Authorization: Bearer $CRON_SECRET" https://<your-domain>/api/sweep`.
 
 Passcode-protected notes are end-to-end encrypted in the browser (PBKDF2-SHA256 → HKDF split into a server auth key and a browser-only AES-256-GCM key) before upload, so the server and R2 store only ciphertext for both text and photos. Image uploads are capped at 2 MB each by the API, well under Vercel's 4.5 MB request body limit. Every `/n/*` page and `/api/*` response carries `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`, because the link is all that protects a letter sent to anyone with it.

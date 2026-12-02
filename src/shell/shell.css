@@ -95,6 +95,7 @@
 .desk__wordmark {
   --ui-rond: var(--ui-rond-round);
   font-size: 22px;
+  white-space: nowrap;
   font-weight: var(--ui-weight-bold);
   letter-spacing: -0.02em;
   line-height: 1;

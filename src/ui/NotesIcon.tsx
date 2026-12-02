@@ -26,6 +26,6 @@ const weights = new Map<IconWeight, ReactElement>([
   ],
 ]);
 
-/** Two sheets of the Notes mark, for "all notes". Takes the same props as a Phosphor icon. */
+/** Two sheets of the Little Notes mark, for "all notes". Takes the same props as a Phosphor icon. */
 export const NotesIcon: Icon = forwardRef((props, ref) => <IconBase ref={ref} {...props} weights={weights} />);
 NotesIcon.displayName = 'NotesIcon';

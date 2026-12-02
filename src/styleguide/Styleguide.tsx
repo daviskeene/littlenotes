@@ -445,7 +445,7 @@ function Overview() {
   return (
     <div className="sg">
       <header className="sg-header">
-        <h1>Notes design system</h1>
+        <h1>Little Notes design system</h1>
         <nav className="sg-nav" aria-label="Styleguide pages">
           {THEMES.map((theme) => (
             <a key={theme.id} href={`/styleguide?theme=${theme.id}`}>
@@ -490,7 +490,7 @@ export default function Styleguide() {
   const chrome = query.get('chrome');
 
   useEffect(() => {
-    document.title = 'Styleguide — Notes';
+    document.title = 'Styleguide — Little Notes';
   }, []);
 
   const themeId = resolveThemeId(theme);

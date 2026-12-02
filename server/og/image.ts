@@ -7,7 +7,7 @@ import { IMAGE_HEIGHT, IMAGE_WIDTH } from './tags.js';
 
 /**
  * Draws a note's link-preview image: a 1200×630 PNG in the note's own ground
- * colour, with the Notes mark and wordmark at the top left and the closed
+ * colour, with the Little Notes mark and wordmark at the top left and the closed
  * note's heading, "Maya sent you a note", set large in Allo at the bottom
  * left. Everything is drawn in one ink on one flat colour, as the themes are.
  *

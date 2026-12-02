@@ -122,7 +122,7 @@ describe('note page', () => {
     expect(meta(html, 'og:image:alt')).toBe('Maya sent you a note');
     expect(meta(html, 'twitter:card')).toBe('summary_large_image');
     expect(meta(html, 'theme-color')).toBe('#2044B8');
-    expect(html).toContain('<title>A note from Maya · Notes</title>');
+    expect(html).toContain('<title>A note from Maya · Little Notes</title>');
     expect(html).toContain('/assets/index-abc123.js');
     expect(html).not.toContain('Private title');
     expect(html).not.toContain('Dear friend');
@@ -139,7 +139,7 @@ describe('note page', () => {
     const { id } = await send('   ', 'plain');
     const html = await (await page(`/n/${id}`)).text();
     expect(meta(html, 'og:title')).toBe('Someone sent you a note');
-    expect(html).toContain('<title>A note · Notes</title>');
+    expect(html).toContain('<title>A note · Little Notes</title>');
   });
 
   it('escapes a hostile name', async () => {
@@ -172,7 +172,7 @@ describe('note page', () => {
       const response = await page(path);
       expect(response.status).toBe(200);
       const html = await response.text();
-      expect(meta(html, 'og:title')).toBe('Notes');
+      expect(meta(html, 'og:title')).toBe('Little Notes');
       expect(meta(html, 'og:image')).toBe(`${ORIGIN}/og.png`);
       expect(meta(html, 'theme-color')).toBe('#FFFFFF');
       expect(html).not.toContain('Maya');
@@ -183,7 +183,7 @@ describe('note page', () => {
   it('treats a letter that was created but never sent as missing', async () => {
     const created = (await (await api('POST', '/api/letters', { visibility: 'link' })).json()) as { id: string };
     const html = await (await page(`/n/${created.id}`)).text();
-    expect(meta(html, 'og:title')).toBe('Notes');
+    expect(meta(html, 'og:title')).toBe('Little Notes');
   });
 
   it('falls back to the snapshot for a letter whose metadata has no preview', async () => {
@@ -210,7 +210,7 @@ describe('note page', () => {
     const response = await page(`/n/${id}`);
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe(CACHE.none);
-    expect(meta(await response.text(), 'og:title')).toBe('Notes');
+    expect(meta(await response.text(), 'og:title')).toBe('Little Notes');
   });
 });
 
