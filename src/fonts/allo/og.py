@@ -38,7 +38,8 @@ OUT = os.path.join(ROOT, 'server', 'og')
 # Kerning is the only layout feature the renderer applies; the rest are dropped to keep the files small.
 FEATURES = ['kern']
 
-WORDMARK = 'Notes'
+# Must match `copy.meta.appTitle`. The round face is checked against that string in server/og.
+WORDMARK = 'Little Notes'
 
 
 def instance(location, unicodes):
