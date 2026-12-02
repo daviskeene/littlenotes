@@ -22,7 +22,7 @@ function Paragraphs({ items }: { items: readonly string[] }) {
 }
 
 /**
- * What Notes is and what happens to a note, as one sheet on the canvas:
+ * What Little Notes is and what happens to a note, as one sheet on the canvas:
  * where drafts are kept, what sending stores and for how long, how a
  * passcode works, who sees a song play, and how to take a note down. The
  * backup status and actions sit with the explanation of where notes live,

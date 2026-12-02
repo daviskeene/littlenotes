@@ -1,8 +1,8 @@
 export const copy = {
   meta: {
-    appTitle: 'Notes',
-    letterTitle: 'A note · Notes',
-    letterTitleFrom: (sender: string) => `A note from ${sender} · Notes`,
+    appTitle: 'Little Notes',
+    letterTitle: 'A note · Little Notes',
+    letterTitleFrom: (sender: string) => `A note from ${sender} · Little Notes`,
     description: 'Custom notes for any occasion.',
   },
 
@@ -34,7 +34,7 @@ export const copy = {
           ? 'One note was loaded from your backup.'
           : `${count} notes were loaded from your backup.`,
     backupLoadFailed:
-      'That file isn’t a Notes backup, so choose one saved from here and try again.',
+      'That file isn’t a Little Notes backup, so choose one saved from here and try again.',
     /** Shown when a readable backup file could not be written into this browser’s storage. */
     backupStoreFailed:
       'That backup couldn’t be saved in this browser right now, so try again in a moment.',
@@ -199,7 +199,7 @@ export const copy = {
       tooLarge:
         'This note is over the 10 MB limit, so shorten it or remove a photo and try again.',
       serverUnavailable:
-        'Notes couldn’t be reached right now, so try again in a moment.',
+        'Little Notes couldn’t be reached right now, so try again in a moment.',
       alreadyTakenDown:
         'This note has already been taken down, so send it again if you’d like a new link.',
       unauthorized:
@@ -226,10 +226,10 @@ export const copy = {
       'This note couldn’t be found because the link is incomplete or it was taken down, so check with whoever sent it.',
     loadFailed:
       'This note couldn’t be loaded right now, so check your connection and try again.',
-    /** The colophon at the end of an open note reads `footerBefore` + linked `footerName` + `footerAfter`; the name links home. */
-    footerBefore: 'This was written with ',
-    footerName: 'Notes',
-    footerAfter: '.',
+    /** The colophon at the end of an open note reads `footerBefore` + linked `footerName` + `footerAfter`; the linked words go home. There is no closing period. A song credit, when there is one, follows after `footerSeparator`. */
+    footerBefore: 'Send your own ',
+    footerName: 'little note',
+    footerAfter: '',
     /** Between the colophon and the song’s credit when both share one line. */
     footerSeparator: ' · ',
     /** Link home from the page shown when a note cannot be found. */
@@ -246,7 +246,7 @@ export const copy = {
 
   legacy: {
     banner:
-      'This note comes from an older version of Notes, so it can only be read here.',
+      'This note comes from an older version of Little Notes, so it can only be read here.',
   },
 
   common: {
@@ -401,11 +401,11 @@ export const copy = {
     /** Link that appears on keyboard focus and jumps to the page’s content. */
     skipToContent: 'Skip to content',
     /** Accessible name for the wordmark, which links home. */
-    homeLabel: 'Notes, home',
+    homeLabel: 'Little Notes, home',
     about: 'About',
     dock: {
       /** Accessible name for the dock on home and About. */
-      label: 'Notes actions',
+      label: 'Little Notes actions',
       /** The dock’s primary action, which opens the tray of templates. */
       write: 'Write',
       /** Dock item that opens the backup tray. */
@@ -432,10 +432,10 @@ export const copy = {
         : `${count} notes are new or changed since your backup on ${date}`,
     /** What a backup is, in the backup tray. */
     explain:
-      'Notes saves your writing completely offline; you can download a backup of your notes to keep them safe or bring them to another browser.',
+      'Little Notes saves your writing completely offline; you can download a backup of your notes to keep them safe or bring them to another browser.',
     /** The backup tray’s explanation when this browser holds no notes, where only loading is offered. */
     explainEmpty:
-      'Notes saves your writing completely offline, so if you saved a backup elsewhere, you can bring your notes here.',
+      'Little Notes saves your writing completely offline, so if you saved a backup elsewhere, you can bring your notes here.',
     /** The sentence after the explanation, whose middle part links to where About explains backups. */
     learnMoreBefore: 'For more info, read ',
     learnMore: 'how backups work',
@@ -444,10 +444,10 @@ export const copy = {
 
   about: {
     /** Browser tab title for the About page. */
-    title: 'About · Notes',
-    heading: 'About Notes',
+    title: 'About · Little Notes',
+    heading: 'About Little Notes',
     intro:
-      'Notes is a tiny web app for making custom notes to send to people. You can customize the note’s theme, add photos, stickers, or music to make it yours, then send it as a link.',
+      'Little Notes is a tiny web app for making custom notes to send to people. You can customize the note’s theme, add photos, stickers, or music to make it yours, then send it as a link.',
 
     /* Drafts: src/core/drafts.ts (IndexedDB), exportBackup and importBackup. */
     whereHeading: 'Where your notes live',
@@ -478,7 +478,7 @@ export const copy = {
     songsHeading: 'Songs',
     songs: [
       'You can optionally choose to attach a song to a note, to give your recipient something to listen to as they read. If a song is chosen from a catalog search, a 30-second preview from Apple Music will play.',
-      'If you paste in a YouTube or Spotify link instead, Notes will load that provider’s player in the browser. Nothing beyond the song’s details goes through our server.',
+      'If you paste in a YouTube or Spotify link instead, Little Notes will load that provider’s player in the browser. Nothing beyond the song’s details goes through our server.',
     ],
 
     /* Taking down: src/send/SendDialog.tsx takeDown; src/home/DeleteDialog.tsx; server/letters.ts deleteLetter. */

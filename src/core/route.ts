@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
  * - `/` is home, the gallery of the writer's notes;
  * - `/w/:id` edits the local note with that id;
  * - `/n/:id` opens a sent letter for its reader;
- * - `/about` explains what Notes is and where a note's data lives;
+ * - `/about` explains what Little Notes is and where a note's data lives;
  * - `/?text=...` shows a note shared by the earlier version of /notes, whose
  *   links put the whole note in the query string (its `theme` param is ignored).
  * - `/styleguide` shows the design system, in development builds only.

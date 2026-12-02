@@ -42,8 +42,8 @@ describe('headline and title', () => {
   it('use the closed note heading and the reader’s page title', () => {
     expect(headline('Maya')).toBe('Maya sent you a note');
     expect(headline('')).toBe('Someone sent you a note');
-    expect(pageTitle('Maya')).toBe('A note from Maya · Notes');
-    expect(pageTitle('')).toBe('A note · Notes');
+    expect(pageTitle('Maya')).toBe('A note from Maya · Little Notes');
+    expect(pageTitle('')).toBe('A note · Little Notes');
   });
 });
 
