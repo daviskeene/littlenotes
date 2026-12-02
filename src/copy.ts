@@ -226,10 +226,10 @@ export const copy = {
       'This note couldn’t be found because the link is incomplete or it was taken down, so check with whoever sent it.',
     loadFailed:
       'This note couldn’t be loaded right now, so check your connection and try again.',
-    /** The colophon at the end of an open note reads `footerBefore` + linked `footerName` + `footerAfter`; the name links home. */
-    footerBefore: 'This was written with ',
-    footerName: 'Little Notes',
-    footerAfter: '.',
+    /** The colophon at the end of an open note reads `footerBefore` + linked `footerName` + `footerAfter`; the linked words go home. There is no closing period. A song credit, when there is one, follows after `footerSeparator`. */
+    footerBefore: 'Send your own ',
+    footerName: 'little note',
+    footerAfter: '',
     /** Between the colophon and the song’s credit when both share one line. */
     footerSeparator: ' · ',
     /** Link home from the page shown when a note cannot be found. */

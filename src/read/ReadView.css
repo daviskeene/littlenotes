@@ -376,7 +376,7 @@
 }
 
 /*
- * The colophon: one small line saying the note was written with Little Notes, in
+ * The colophon: one small line, "Send your own little note", in
  * the interface's face so it never reads as part of the letter. It is the
  * last child of the page's column and takes whatever height the note leaves,
  * so it rests at the bottom of the window under a short note and comes after
