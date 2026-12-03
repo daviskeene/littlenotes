@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { JSONContent } from '@tiptap/core';
-import { findBodyProblem } from '../../server/schema';
-import { FREE_IMAGE_LIMITS, PHOTO_STICKER_LIMITS, STICKER_IDS, STICKER_LIMITS } from '../core/model';
+import { findBodyProblem, findReplyToProblem } from '../../server/schema';
+import { FREE_IMAGE_LIMITS, PHOTO_STICKER_LIMITS, REPLY_LIMITS, STICKER_IDS, STICKER_LIMITS } from '../core/model';
 import { letterContent, letterSchema } from './extensions';
 
 const HASH = 'a'.repeat(64);
@@ -249,5 +249,53 @@ describe('stickers on photos in a stored body', () => {
     const node = schema.nodeFromJSON(photo([star]).content![0]);
     const spec = node.type.spec.toDOM?.(node) as [string, Record<string, string>];
     expect(JSON.parse(spec[1]['data-stickers'])).toEqual([star]);
+  });
+});
+
+describe('replyTo on the server', () => {
+  const valid = {
+    remoteId: 'A'.repeat(22),
+    from: 'Ana',
+    title: 'Hello there',
+    theme: 'grove',
+  };
+
+  it('accepts absent, null, valid reply references, and retired theme aliases', () => {
+    expect(findReplyToProblem(undefined)).toBeNull();
+    expect(findReplyToProblem(null)).toBeNull();
+    expect(findReplyToProblem(valid)).toBeNull();
+    expect(findReplyToProblem({ ...valid, from: '', title: '' })).toBeNull();
+    expect(
+      findReplyToProblem({
+        ...valid,
+        from: 'a'.repeat(REPLY_LIMITS.from),
+        title: 'b'.repeat(REPLY_LIMITS.title),
+      }),
+    ).toBeNull();
+    expect(findReplyToProblem({ ...valid, theme: 'night' })).toBeNull();
+  });
+
+  it('rejects malformed reply references, unknown keys, out-of-bounds strings, and unknown themes', () => {
+    const { title: _omitTitle, ...missingTitle } = valid;
+    const bad: unknown[] = [
+      'string',
+      123,
+      [valid],
+      {},
+      missingTitle,
+      { ...valid, extra: true },
+      { ...valid, remoteId: 'short' },
+      { ...valid, remoteId: 'A'.repeat(21) + '!' },
+      { ...valid, remoteId: 'A'.repeat(23) },
+      { ...valid, from: 7 },
+      { ...valid, from: 'a'.repeat(REPLY_LIMITS.from + 1) },
+      { ...valid, title: null },
+      { ...valid, title: 'b'.repeat(REPLY_LIMITS.title + 1) },
+      { ...valid, theme: 'neon' },
+      { ...valid, theme: null },
+    ];
+    for (const item of bad) {
+      expect(findReplyToProblem(item), JSON.stringify(item)).not.toBeNull();
+    }
   });
 });

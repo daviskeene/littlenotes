@@ -400,6 +400,29 @@
   color: var(--note-ink-soft);
 }
 
+.mini__reply {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  margin: 0 0 18px;
+  padding: 5px 11px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--note-chip);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--note-ink) 10%, transparent);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-footnote);
+  font-weight: var(--ui-weight-medium);
+  line-height: 1.35;
+  color: color-mix(in srgb, var(--note-ink) 74%, transparent);
+}
+
+.mini__reply-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mini__embed {
   display: block;
 }

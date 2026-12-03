@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseRoute, writePath } from './route';
+import { notePath, parseRoute, writePath } from './route';
 
 function at(url: string) {
   const { pathname, search } = new URL(url, 'https://notes.test');
@@ -31,6 +31,10 @@ describe('parseRoute', () => {
   it('reads a sent letter at /n/:id', () => {
     expect(at('/n/xyz')).toEqual({ name: 'read', remoteId: 'xyz' });
     expect(at('/n/a%20b')).toEqual({ name: 'read', remoteId: 'a b' });
+    for (const id of ['xyz', 'a b', 'A_b-123']) {
+      const { pathname, search } = new URL(notePath(id), 'https://notes.test');
+      expect(parseRoute({ pathname, search })).toEqual({ name: 'read', remoteId: id });
+    }
   });
 
   it('shows old share links and ignores their theme', () => {

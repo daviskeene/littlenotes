@@ -81,6 +81,34 @@
   font-variant-numeric: tabular-nums;
 }
 
+.rd-card__reply {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  max-width: 100%;
+  margin: 8px 0 0;
+  font-size: var(--ui-text-footnote);
+  letter-spacing: var(--ui-track-caption);
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--note-ink) 66%, transparent);
+}
+
+.rd-card__reply .reply-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--reply-dot);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--note-ink) 16%, transparent);
+}
+
+.rd-card__reply-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .rd-card__action {
   display: flex;
   justify-content: center;
@@ -103,6 +131,10 @@
 
 .rd-card > :nth-child(4) {
   animation-delay: 120ms;
+}
+
+.rd-card > :nth-child(5) {
+  animation-delay: 150ms;
 }
 
 .rd-card[data-still] > * {
@@ -373,6 +405,90 @@
 
 .rd-sheet:focus {
   outline: none;
+}
+
+/*
+ * Reply action at the foot of an open note, resting between the sheet and the
+ * colophon. On bare themes it takes the note's accent pill like the open
+ * button; on paper/sheet themes it sits as a matching paper pill with accent
+ * ink so it stays legible and harmonious against coloured grounds.
+ */
+.rd-reply {
+  display: flex;
+  justify-content: center;
+  margin-top: 28px;
+}
+
+.rd-reply__btn {
+  --ui-rond: var(--ui-rond-round);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: var(--note-accent);
+  color: var(--note-on-accent);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-subhead);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: var(--ui-track-body);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.12),
+    0 8px 20px -12px color-mix(in srgb, var(--note-accent) 70%, black);
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    opacity var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+.theme-scope:not([data-surface='bare']) .rd-reply__btn {
+  background: var(--note-surface);
+  color: var(--note-accent);
+  box-shadow: var(--note-surface-shadow);
+}
+
+.rd-reply__icon {
+  flex: none;
+  font-size: 16px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rd-reply__btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--note-accent), black 10%);
+  }
+
+  .theme-scope:not([data-surface='bare']) .rd-reply__btn:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--note-surface), var(--note-ink) 6%);
+  }
+}
+
+.rd-reply__btn:active:not(:disabled) {
+  transform: scale(var(--ui-press-scale));
+}
+
+.rd-reply__btn:focus-visible {
+  outline: 2px solid var(--note-on-backdrop);
+  outline-offset: 3px;
+}
+
+.rd-reply__btn:disabled {
+  opacity: 0.65;
+  cursor: progress;
+}
+
+@media (max-width: 640px) {
+  .rd-reply {
+    margin-top: 22px;
+  }
+}
+
+@media (pointer: coarse) {
+  .rd-reply__btn {
+    min-height: 44px;
+  }
 }
 
 /*

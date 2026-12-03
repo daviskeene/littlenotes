@@ -26,6 +26,7 @@ import {
   toSnapshot,
   type AssetRef,
   type Letter,
+  type ReplyRef,
   type StickerId,
   type TemplateId,
 } from '../core/model';
@@ -33,6 +34,7 @@ import { copy } from '../copy';
 import { assetsForBody } from '../letter/assets';
 import { toEmbed } from '../letter/embeds';
 import { letterContent, letterExtensions, type LetterMedia } from '../letter/extensions';
+import { ReplySlip } from '../letter/ReplySlip';
 import {
   anchorCandidates,
   columnWidth,
@@ -84,7 +86,7 @@ export interface LetterEditorHandle {
 }
 
 /** Fields of a letter the editor changes on its own, apart from the body. */
-type LetterPatch = Partial<Pick<Letter, 'title' | 'from' | 'theme' | 'soundtrack'>>;
+type LetterPatch = Partial<Pick<Letter, 'title' | 'from' | 'theme' | 'soundtrack' | 'replyTo'>>;
 
 interface LetterEditorProps {
   initial: Letter;
@@ -151,7 +153,11 @@ function focusEnd(editor: Editor): void {
 export function LetterEditor({ initial, template, onReady, onSaved, notify, setHint, ref }: LetterEditorProps) {
   const [title, setTitle] = useState(initial.title);
   const [from, setFrom] = useState(initial.from);
+  const [replyTo, setReplyTo] = useState<ReplyRef | null>(initial.replyTo ?? null);
   const [dropping, setDropping] = useState(false);
+
+  const promptRef = useRef(replyTo ? copy.reply.bodyPrompt : copy.templates[template].bodyPrompt);
+  promptRef.current = replyTo ? copy.reply.bodyPrompt : copy.templates[template].bodyPrompt;
 
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const columnRef = useRef<HTMLDivElement>(null);
@@ -333,7 +339,7 @@ export function LetterEditor({ initial, template, onReady, onSaved, notify, setH
 
   const [extensions] = useState(() => [
     ...letterExtensions(media),
-    promptExtension(copy.templates[template].bodyPrompt),
+    promptExtension(() => promptRef.current),
     HeldSelection,
     LinkTarget,
     Extension.create({
@@ -599,6 +605,18 @@ export function LetterEditor({ initial, template, onReady, onSaved, notify, setH
     focusEnd(editor);
   };
 
+  const detachReply = () => {
+    setReplyTo(null);
+    promptRef.current = copy.templates[template].bodyPrompt;
+    markChanged({ replyTo: null });
+    flush();
+    // Refresh the blank-body placeholder decoration without adding an undo step.
+    if (!editor.isDestroyed) {
+      editor.view.dispatch(editor.state.tr.setMeta('addToHistory', false));
+    }
+    titleRef.current?.focus({ preventScroll: true });
+  };
+
   return (
     <div
       className={`sheet write-sheet${dropping ? ' is-drop-target' : ''}${dropping && dropsFreely() ? ' is-free-drop' : ''}`}
@@ -609,6 +627,7 @@ export function LetterEditor({ initial, template, onReady, onSaved, notify, setH
       onDrop={onDrop}
     >
       <div ref={columnRef} className="write-column">
+        {replyTo && <ReplySlip replyTo={replyTo} mode="write" onRemove={detachReply} />}
         <textarea
           ref={titleRef}
           className="ws-title"

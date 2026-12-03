@@ -107,6 +107,22 @@ describe('backup', () => {
     expect(await getAsset(asset.hash)).toBeDefined();
   });
 
+  it('preserves replyTo metadata across exportBackup and importBackup', async () => {
+    const replyTo = {
+      remoteId: 'R'.repeat(22),
+      from: 'Ana',
+      title: 'Hello from Rome',
+      theme: 'riso' as const,
+    };
+    const reply = letterAt(2000, { title: 'My reply', replyTo });
+    await putLetter(reply);
+    const backup = await exportBackup();
+
+    await deleteLetter(reply.id);
+    expect(await importBackup(backup)).toBe(1);
+    expect(await getLetter(reply.id)).toEqual(reply);
+  });
+
   it('keeps whichever copy of a letter was edited last', async () => {
     const local = letterAt(5000, { title: 'local' });
     await putLetter({ ...local, title: 'stale', updatedAt: 1000 });

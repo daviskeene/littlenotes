@@ -967,3 +967,95 @@ describe('theme', () => {
     }
   });
 });
+
+describe('replyTo', () => {
+  const validReply = {
+    remoteId: 'R'.repeat(22),
+    from: 'Ana',
+    title: 'Postcard from Lisbon',
+    theme: 'grove' as const,
+  };
+
+  async function readBack(id: string): Promise<LetterSnapshot> {
+    const body = (await (await call('GET', `/api/letters/${id}`)).json()) as { snapshot: LetterSnapshot };
+    return body.snapshot;
+  }
+
+  it('stores replyTo on a link note and serves it to the reader', async () => {
+    const { id, editToken } = await create();
+    expect((await finalize(id, editToken, { ...snapshotWith(), replyTo: validReply })).status).toBe(200);
+    expect((await readBack(id)).replyTo).toEqual(validReply);
+  });
+
+  it('accepts a snapshot without replyTo or with null', async () => {
+    for (const snapshot of [snapshotWith(), { ...snapshotWith(), replyTo: null }]) {
+      const { id, editToken } = await create();
+      expect((await finalize(id, editToken, snapshot)).status).toBe(200);
+      expect((await readBack(id)).replyTo).toBeUndefined();
+    }
+  });
+
+  it('accepts a retired theme alias in replyTo and stores its successor', async () => {
+    const { id, editToken } = await create();
+    expect(
+      (await finalize(id, editToken, { ...snapshotWith(), replyTo: { ...validReply, theme: 'night' } })).status,
+    ).toBe(200);
+    expect((await readBack(id)).replyTo).toEqual({ ...validReply, theme: 'afterhours' });
+  });
+
+  it('rejects malformed replyTo payloads on finalise', async () => {
+    const invalid: unknown[] = [
+      'not-an-object',
+      [validReply],
+      { ...validReply, extra: 1 },
+      { remoteId: validReply.remoteId, from: 'Ana', theme: 'plain' },
+      { ...validReply, remoteId: 'bad-id' },
+      { ...validReply, from: 'a'.repeat(201) },
+      { ...validReply, title: 'b'.repeat(301) },
+      { ...validReply, theme: 'neon' },
+    ];
+    for (const replyTo of invalid) {
+      const { id, editToken } = await create();
+      const response = await finalize(id, editToken, { ...snapshotWith(), replyTo });
+      expect(response.status).toBe(400);
+      expect(await errorCode(response)).toBe('invalid');
+    }
+  });
+
+  it('keeps replyTo encrypted inside an E2EE passcode note until unlocked', async () => {
+    const encryption = testEncryption();
+    const { authKey, encKey } = await derivePasscodeKeys('open sesame', encryption);
+    const { id, editToken } = await create('passcode', authKey, encryption);
+    const snapshot: LetterSnapshot = { ...snapshotWith(), replyTo: validReply };
+    const encryptedSnapshot = await encryptLetterPayload(encKey, id, { snapshot, assetMap: {} });
+
+    expect(
+      (
+        await call('PUT', `/api/letters/${id}`, {
+          token: editToken,
+          json: {
+            visibility: 'passcode',
+            encryption,
+            encryptedSnapshot,
+            encryptedAssets: [],
+            preview: { from: snapshot.from, theme: snapshot.theme, sentAt: snapshot.sentAt },
+          },
+        })
+      ).status,
+    ).toBe(200);
+
+    const lockedBody = await (await call('GET', `/api/letters/${id}`)).json();
+    expect(lockedBody).not.toHaveProperty('replyTo');
+    expect(JSON.stringify(lockedBody)).not.toContain(validReply.remoteId);
+
+    const storedSnap = new TextDecoder().decode((await env.storage.get(snapshotKey(id)))!.body);
+    expect(storedSnap).not.toContain(validReply.remoteId);
+    expect(storedSnap).not.toContain('Postcard from Lisbon');
+
+    const opened = await open(id, authKey);
+    expect(opened.status).toBe(200);
+    const { encryptedSnapshot: received } = (await opened.json()) as { encryptedSnapshot: EncryptedSnapshot };
+    const decrypted = await decryptLetterPayload(encKey, id, received);
+    expect(decrypted?.snapshot.replyTo).toEqual(validReply);
+  });
+});

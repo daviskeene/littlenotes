@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { copy } from '../copy';
+import { putLetter } from '../core/drafts';
 import { isAssetHash, type AssetResolver } from '../core/model';
+import { buildReplyRef, letterAsReply } from '../core/reply';
 import { fetchLetter, fetchRemoteAsset, openLetter, RemoteError, remoteAssetUrl } from '../core/remote';
-import { navigate } from '../core/route';
+import { navigate, writePath } from '../core/route';
+import { rememberLetter } from '../home/session';
 import { Button } from '../ui/Button';
 import { unlockAudio } from '../sound/previewAudio';
 import { NoteStage } from './NoteStage';
@@ -45,6 +48,12 @@ export default function ReadView({ remoteId }: ReadViewProps) {
   const [state, dispatch] = useReducer(readerReducer, initialReaderState);
   const [slow, setSlow] = useState(false);
   const [passcode, setPasscode] = useState('');
+  const [replying, setReplying] = useState(false);
+
+  // Following a reply link from another open note should always start at the top of the page.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [remoteId]);
 
   useEffect(() => {
     if (state.status !== 'loading') return;
@@ -174,6 +183,22 @@ export default function ReadView({ remoteId }: ReadViewProps) {
     navigate('/');
   }, []);
 
+  const startReply = useCallback(async () => {
+    if (state.status !== 'open' || replying) return;
+    setReplying(true);
+    const replyTo = buildReplyRef(remoteId, state.snapshot, {
+      passcodeProtected: Boolean(state.accessToken || state.encKey),
+    });
+    const draft = letterAsReply(replyTo);
+    try {
+      await putLetter(draft);
+    } catch {
+      // The editor saves the draft again on its first change if storage is temporarily unavailable.
+    }
+    rememberLetter(draft.id);
+    navigate(writePath(draft.id));
+  }, [state, remoteId, replying]);
+
   if (state.status === 'closed' || state.status === 'sealed' || state.status === 'open') {
     const snapshot = state.status === 'sealed' ? null : state.snapshot;
     return (
@@ -185,6 +210,8 @@ export default function ReadView({ remoteId }: ReadViewProps) {
         resolveAsset={resolveAsset}
         open={state.status === 'open'}
         onOpen={() => dispatch({ type: 'opened' })}
+        onReply={() => void startReply()}
+        replying={replying}
         lock={
           state.status === 'sealed' ? (
             <PasscodeField

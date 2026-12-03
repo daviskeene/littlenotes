@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash';
 import type { Letter } from '../core/model';
+import { replyGalleryLabel } from '../core/reply';
 import { navigate, writePath } from '../core/route';
 import { copy } from '../copy';
 import { IconButton } from '../ui/IconButton';
@@ -22,9 +23,11 @@ interface CardProps {
 }
 
 function stateLine(letter: Letter, now: number): string {
-  return letter.sent
+  const base = letter.sent
     ? copy.home.sentState(formatWhen(letter.sent.sentAt, now))
     : copy.home.draftState(formatWhen(letter.updatedAt, now));
+  if (!letter.replyTo) return base;
+  return `${replyGalleryLabel(letter.replyTo)}${copy.reader.footerSeparator}${base}`;
 }
 
 function NoteCard({ letter, now, current, linkRef, onFocus, onKeyDown, onDelete }: CardProps) {

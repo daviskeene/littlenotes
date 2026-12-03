@@ -507,6 +507,7 @@ function SendSheet({ letter, onClose, onLetterChange }: Omit<SendDialogProps, 'o
           theme={letter.theme}
           from={letter.from}
           sentAt={sent?.sentAt ?? null}
+          replyTo={letter.replyTo ?? null}
           photos={letter.assets}
           resolveAsset={localAssetResolver}
           locked={visibility === 'passcode'}

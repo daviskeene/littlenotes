@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { ArrowBendUpLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowBendUpLeft';
 import { copy } from '../copy';
 import type { AssetResolver, LetterSnapshot } from '../core/model';
 import { navigate } from '../core/route';
@@ -36,6 +37,10 @@ export interface NoteStageProps {
    * following it would leave the note being written.
    */
   invitation?: 'link' | 'still';
+  /** Called when the reader presses "Reply with a note" at the end of an open note. */
+  onReply?: () => void;
+  /** True while the reply draft is being created, to guard against double presses. */
+  replying?: boolean;
 }
 
 /** Rounds a box's centre to a point, for an opening started from the keyboard. */
@@ -75,6 +80,8 @@ export function NoteStage({
   onOpen,
   lock,
   invitation = 'link',
+  onReply,
+  replying = false,
 }: NoteStageProps) {
   const fontsReady = useFontsReady(theme);
   const [leaving, setLeaving] = useState(false);
@@ -171,9 +178,25 @@ export function NoteStage({
                 from={snapshot.from}
                 body={snapshot.body}
                 assets={snapshot.assets}
+                replyTo={snapshot.replyTo}
+                replyInteractive={invitation === 'link'}
                 resolveAsset={resolveAsset}
               />
             </article>
+          )}
+          {open && snapshot && onReply && invitation !== 'still' && (
+            <div className="rd-reply">
+              <button
+                type="button"
+                className="rd-reply__btn"
+                disabled={replying}
+                aria-busy={replying || undefined}
+                onClick={onReply}
+              >
+                <ArrowBendUpLeftIcon className="rd-reply__icon" />
+                <span>{copy.reply.action}</span>
+              </button>
+            </div>
           )}
           {open && snapshot && (
             <footer className="rd-colophon">
@@ -204,6 +227,7 @@ export function NoteStage({
               <ClosedNote
                 from={from}
                 sentAt={sentAt}
+                replyTo={snapshot?.replyTo ?? null}
                 photos={snapshot?.assets ?? []}
                 resolveAsset={resolveAsset}
                 action={

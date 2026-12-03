@@ -28,9 +28,12 @@ export function promptPosition(doc: ProseMirrorNode): number | null {
 
 /**
  * Draws `prompt` in the first empty paragraph of a blank body, as the
- * placeholder the stylesheet shows through `data-placeholder`.
+ * placeholder the stylesheet shows through `data-placeholder`. Accepts a
+ * getter when the prompt can change over the editor's life (such as detaching
+ * a reply link).
  */
-export function promptExtension(prompt: string) {
+export function promptExtension(prompt: string | (() => string)) {
+  const resolvePrompt = typeof prompt === 'function' ? prompt : () => prompt;
   return Extension.create({
     name: 'letterPrompt',
     addProseMirrorPlugins() {
@@ -43,7 +46,7 @@ export function promptExtension(prompt: string) {
               const node = pos === null ? null : state.doc.nodeAt(pos);
               if (pos === null || !node) return null;
               return DecorationSet.create(state.doc, [
-                Decoration.node(pos, pos + node.nodeSize, { class: 'ws-prompt', 'data-placeholder': prompt }),
+                Decoration.node(pos, pos + node.nodeSize, { class: 'ws-prompt', 'data-placeholder': resolvePrompt() }),
               ]);
             },
           },

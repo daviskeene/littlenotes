@@ -244,6 +244,27 @@ export const copy = {
     songPlayerLabel: 'Song player',
   },
 
+  reply: {
+    /** Action at the end of an open note that starts a reply note. */
+    action: 'Reply with a note',
+    /** Context label on an open or closed note replying to a named sender. */
+    inReplyToFrom: (sender: string) => `In reply to ${sender}’s note`,
+    /** Context label on an open or closed note replying to an unnamed sender. */
+    inReplyToAnonymous: 'In reply to a note',
+    /** Context label in the editor while writing a reply to a named sender. */
+    replyingToFrom: (sender: string) => `Replying to ${sender}’s note`,
+    /** Context label in the editor while writing a reply to an unnamed sender. */
+    replyingToAnonymous: 'Replying to a note',
+    /** Accessible name for the button in the editor that detaches the reply link. */
+    detach: 'Remove reply link',
+    /** Body placeholder in the editor when starting a blank reply note. */
+    bodyPrompt: 'Write your reply…',
+    /** Short label in the home gallery for a reply to a named sender. */
+    galleryToFrom: (sender: string) => `Reply to ${sender}`,
+    /** Short label in the home gallery for a reply to an unnamed sender. */
+    galleryAnonymous: 'Reply',
+  },
+
   legacy: {
     banner:
       'This note comes from an older version of Little Notes, so it can only be read here.',
