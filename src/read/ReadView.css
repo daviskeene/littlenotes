@@ -402,7 +402,8 @@
 }
 
 /* The name is a link, in the line's own ink at full strength, underlined. */
-.rd-colophon a {
+.rd-colophon a,
+.rd-colophon__share {
   border-radius: 3px;
   color: var(--note-on-backdrop);
   font-weight: var(--ui-weight-medium);
@@ -413,13 +414,38 @@
   transition: text-decoration-color var(--ui-dur-fast) var(--ui-ease-out);
 }
 
-.rd-colophon a:focus-visible {
+.rd-colophon__share {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: none;
+}
+
+.rd-colophon__share span {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.18em;
+  transition: text-decoration-color var(--ui-dur-fast) var(--ui-ease-out);
+}
+
+.rd-colophon__share svg {
+  flex: none;
+  opacity: 0.85;
+}
+
+.rd-colophon a:focus-visible,
+.rd-colophon__share:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .rd-colophon a:hover {
+  .rd-colophon a:hover,
+  .rd-colophon__share:hover span {
     text-decoration-color: currentColor;
   }
 }
@@ -459,6 +485,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
+    row-gap: 4px;
     line-height: 1.35;
   }
 
@@ -466,9 +493,13 @@
     display: none;
   }
 
-  /* The line with a song's credit is two rows tall here. */
+  /* The line with a song's credit is two rows tall here (three when Share snippet is also shown). */
   .rd-dock {
     bottom: calc(12px + 33px + 8px + env(safe-area-inset-bottom));
+  }
+
+  .rd:has(.rd-colophon__share) .rd-dock {
+    bottom: calc(12px + 54px + 8px + env(safe-area-inset-bottom));
   }
 }
 
@@ -497,6 +528,82 @@
     display: inline-block;
     padding: 8px 4px;
     margin: -8px -4px;
+  }
+
+  .rd-colophon__share {
+    padding: 8px 6px;
+    margin: -8px -6px;
+  }
+}
+
+/* ------------------------------------------------------------ selection snippet popover */
+
+.rd-snippet-pill {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  left: 0;
+  padding: 4px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-material-thick);
+  box-shadow: var(--ui-material-edge), var(--ui-elevation-2);
+  animation: rd-snippet-in var(--ui-dur-fast) var(--ui-ease-out);
+}
+
+.rd-snippet-pill[data-placement='below'] {
+  animation-name: rd-snippet-in-below;
+}
+
+.rd-snippet-pill__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--ui-control-sm);
+  padding: 0 12px 0 10px;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: transparent;
+  color: var(--ui-label);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-footnote);
+  font-weight: var(--ui-weight-semibold);
+  letter-spacing: var(--ui-track-body);
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+.rd-snippet-pill__btn svg {
+  flex: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rd-snippet-pill__btn:hover {
+    background: var(--ui-fill);
+  }
+}
+
+.rd-snippet-pill__btn:active {
+  transform: scale(var(--ui-press-scale));
+}
+
+.rd-snippet-pill__btn:focus-visible {
+  outline-offset: -2px;
+}
+
+@keyframes rd-snippet-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+}
+
+@keyframes rd-snippet-in-below {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.96);
   }
 }
 
@@ -655,7 +762,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .rd-card > *,
-  .rd-panel {
+  .rd-panel,
+  .rd-snippet-pill,
+  .rd-snippet-pill[data-placement='below'] {
     animation-name: rd-fade;
   }
 

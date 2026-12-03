@@ -68,7 +68,7 @@ describe('readerReducer loading', () => {
   });
 
   it('ignores a late load result once the letter has moved on', () => {
-    const open: ReaderState = { status: 'open', snapshot };
+    const open: ReaderState = { status: 'open', visibility: 'link', snapshot };
     expect(
       readerReducer(open, {
         type: 'loaded',
@@ -82,7 +82,7 @@ describe('readerReducer loading', () => {
 describe('readerReducer opening', () => {
   it('opens a closed link letter without an access token', () => {
     const closed = readerReducer(initialReaderState, { type: 'loaded', letter: { locked: false, snapshot } });
-    expect(readerReducer(closed, { type: 'opened' })).toEqual({ status: 'open', snapshot });
+    expect(readerReducer(closed, { type: 'opened' })).toEqual({ status: 'open', visibility: 'link', snapshot });
   });
 
   it('does not open a sealed letter without a passcode', () => {
@@ -94,6 +94,7 @@ describe('readerReducer opening', () => {
     expect(checking).toEqual({ ...sealed, attempt: { kind: 'checking' } });
     expect(readerReducer(checking, { type: 'passcodeAccepted', snapshot, accessToken: 'acc' })).toEqual({
       status: 'open',
+      visibility: 'passcode',
       snapshot,
       accessToken: 'acc',
     });

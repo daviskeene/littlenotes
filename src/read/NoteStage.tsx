@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { QuotesIcon } from '@phosphor-icons/react/dist/csr/Quotes';
 import { copy } from '../copy';
 import type { AssetResolver, LetterSnapshot } from '../core/model';
 import { navigate } from '../core/route';
@@ -9,6 +10,9 @@ import type { ThemeId } from '../theme/ids';
 import { ThemeScope } from '../theme/ThemeScope';
 import { ClosedNote } from './ClosedNote';
 import { playOpening, type Point } from './opening';
+import { SelectionSharePopover } from './SelectionSharePopover';
+import { ShareSnippetDialog } from './ShareSnippetDialog';
+import { canShareSnippet } from './snippet';
 import { useFontsReady } from '../theme/useFontsReady';
 import './ReadView.css';
 
@@ -36,6 +40,12 @@ export interface NoteStageProps {
    * following it would leave the note being written.
    */
   invitation?: 'link' | 'still';
+  /**
+   * Allows readers to share a snippet image of this note. Strictly false by
+   * default and only enabled by `ReadView` on open `link`-visibility notes
+   * (never on passcode notes, closed/sealed notes, or writer previews).
+   */
+  allowSnippetShare?: boolean;
 }
 
 /** Rounds a box's centre to a point, for an opening started from the keyboard. */
@@ -75,9 +85,14 @@ export function NoteStage({
   onOpen,
   lock,
   invitation = 'link',
+  allowSnippetShare = false,
 }: NoteStageProps) {
   const fontsReady = useFontsReady(theme);
   const [leaving, setLeaving] = useState(false);
+  const [snippetModal, setSnippetModal] = useState<{ open: boolean; selection: string | null }>({
+    open: false,
+    selection: null,
+  });
   const noteRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
   const closedRef = useRef<HTMLDivElement>(null);
@@ -141,6 +156,15 @@ export function NoteStage({
 
   const song = snapshot?.soundtrack ?? null;
   const preview = isPreviewSong(song);
+  const snippetEnabled = useMemo(
+    () => canShareSnippet({ allowSnippetShare, open, invitation, snapshot }),
+    [allowSnippetShare, open, invitation, snapshot],
+  );
+
+  useEffect(() => {
+    if (!snippetEnabled) setSnippetModal({ open: false, selection: null });
+  }, [snippetEnabled]);
+
   const invite = (
     <span className="rd-colophon__invite">
       {copy.reader.footerBefore}
@@ -177,6 +201,21 @@ export function NoteStage({
           )}
           {open && snapshot && (
             <footer className="rd-colophon">
+              {snippetEnabled && (
+                <>
+                  <button
+                    type="button"
+                    className="rd-colophon__share"
+                    onClick={() => setSnippetModal({ open: true, selection: null })}
+                  >
+                    <QuotesIcon size={13} />
+                    <span>{copy.snippet.trigger}</span>
+                  </button>
+                  <span className="rd-colophon__dot" aria-hidden="true">
+                    {copy.reader.footerSeparator}
+                  </span>
+                </>
+              )}
               {invite}
               {preview && (
                 <>
@@ -189,6 +228,24 @@ export function NoteStage({
             </footer>
           )}
         </div>
+
+        {snippetEnabled && (
+          <SelectionSharePopover
+            sheetRef={sheetRef}
+            suspended={snippetModal.open}
+            onShare={(selection) => setSnippetModal({ open: true, selection })}
+          />
+        )}
+
+        {snippetEnabled && snapshot && (
+          <ShareSnippetDialog
+            snapshot={snapshot}
+            theme={theme}
+            initialSelection={snippetModal.selection}
+            open={snippetModal.open}
+            onClose={() => setSnippetModal({ open: false, selection: null })}
+          />
+        )}
 
         {showClosed && (
           <div
