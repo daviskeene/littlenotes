@@ -1,9 +1,15 @@
 /// <reference types="vitest/config" />
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { devApi } from './server/dev-plugin';
 import { previewBlock, siteTags } from './server/og/tags';
 import { ICON_WEIGHTS_USED } from './src/ui/iconWeight';
+
+/** Default production origin baked into static discovery files under `public/`. */
+const DEFAULT_DISCOVERY_ORIGIN = 'https://sendlittlenotes.com';
+const DISCOVERY_FILES = ['robots.txt', 'sitemap.xml', 'llms.txt', 'llms-full.txt'] as const;
 
 /**
  * The origin the site's link-preview tags point at, since an unfurler needs
@@ -32,6 +38,34 @@ function pageMeta(): Plugin {
   return {
     name: 'notes-page-meta',
     transformIndexHtml: (html) => html.replace('</head>', () => `  ${previewBlock(siteTags(siteOrigin(process.env)))}\n  </head>`),
+  };
+}
+
+/**
+ * Stamps the resolved deployment origin into the copied static discovery files
+ * (`robots.txt`, `sitemap.xml`, `llms.txt`, `llms-full.txt`) when a build sets
+ * `SITE_URL` or a Vercel origin that differs from `DEFAULT_DISCOVERY_ORIGIN`.
+ */
+function stampDiscoveryOrigin(): Plugin {
+  let outDir = 'dist';
+  return {
+    name: 'notes-stamp-discovery-origin',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    async closeBundle() {
+      const origin = siteOrigin(process.env);
+      if (!origin || origin === DEFAULT_DISCOVERY_ORIGIN) return;
+      await Promise.all(
+        DISCOVERY_FILES.map(async (file) => {
+          const filePath = path.join(outDir, file);
+          const content = await readFile(filePath, 'utf8');
+          const updated = content.replaceAll(DEFAULT_DISCOVERY_ORIGIN, origin);
+          if (updated !== content) await writeFile(filePath, updated, 'utf8');
+        }),
+      );
+    },
   };
 }
 
@@ -113,7 +147,7 @@ function phosphorWeights(keep: readonly string[]): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), devApi(), pageMeta(), preloadAllo(), phosphorWeights(ICON_WEIGHTS_USED)],
+  plugins: [react(), devApi(), pageMeta(), stampDiscoveryOrigin(), preloadAllo(), phosphorWeights(ICON_WEIGHTS_USED)],
   // 'spa' makes both `vite` and `vite preview` answer unknown paths such as
   // `/n/:id` and `/w/:id` with index.html, so the client router can take over.
   appType: 'spa',

@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /about
+Allow: /llms.txt
+Allow: /llms-full.txt
+Disallow: /n/
+Disallow: /w/
+Disallow: /api/
+
+Sitemap: https://sendlittlenotes.com/sitemap.xml

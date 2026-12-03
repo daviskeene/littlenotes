@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { copy } from './copy';
 import { getLetter } from './core/drafts';
+import { syncRouteHead } from './core/head';
 import { navigate, useRoute } from './core/route';
 import HomeView from './home/HomeView';
 import { isKnownLetter, rememberLetter, setHomeFlash } from './home/session';
@@ -65,6 +66,11 @@ function WriteRoute({ letterId }: { letterId: string }) {
 
 export function App() {
   const route = useRoute();
+
+  // Keep robots, meta description, and canonical link accurate as client routes change.
+  useEffect(() => {
+    syncRouteHead(route);
+  }, [route]);
 
   // The editor's code is fetched while home is on screen, so opening a note never waits on the network.
   useEffect(() => {

@@ -36,6 +36,8 @@ export function devApi(): Plugin {
       if (pathname.startsWith('/n/')) {
         res.setHeader('Referrer-Policy', 'no-referrer');
         res.setHeader('X-Robots-Tag', 'noindex');
+      } else if (pathname.startsWith('/w/')) {
+        res.setHeader('X-Robots-Tag', 'noindex');
       }
       const isNote = notePath.test(pathname) && (method === 'GET' || method === 'HEAD');
       if (!isNote && pathname !== '/api' && !pathname.startsWith('/api/')) {
