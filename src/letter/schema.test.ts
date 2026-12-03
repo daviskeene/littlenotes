@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { JSONContent } from '@tiptap/core';
-import { findBodyProblem } from '../../server/schema';
+import { findBodyProblem, findOpeningProblem } from '../../server/schema';
 import { FREE_IMAGE_LIMITS, PHOTO_STICKER_LIMITS, STICKER_IDS, STICKER_LIMITS } from '../core/model';
+import { OPENING_IDS } from '../read/openingIds';
 import { letterContent, letterSchema } from './extensions';
 
 const HASH = 'a'.repeat(64);
@@ -249,5 +250,20 @@ describe('stickers on photos in a stored body', () => {
     const node = schema.nodeFromJSON(photo([star]).content![0]);
     const spec = node.type.spec.toDOM?.(node) as [string, Record<string, string>];
     expect(JSON.parse(spec[1]['data-stickers'])).toEqual([star]);
+  });
+});
+
+describe('opening animation on the server', () => {
+  it('accepts an omitted opening and every built-in opening id', () => {
+    expect(findOpeningProblem(undefined)).toBeNull();
+    for (const id of OPENING_IDS) {
+      expect(findOpeningProblem(id), id).toBeNull();
+    }
+  });
+
+  it('rejects unknown or malformed opening ids', () => {
+    for (const bad of ['fireworks', 'Bloom', '', null, 42, { id: 'bloom' }]) {
+      expect(findOpeningProblem(bad), JSON.stringify(bad)).not.toBeNull();
+    }
   });
 });

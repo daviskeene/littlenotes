@@ -5,6 +5,7 @@ import {
   type Letter,
   type TemplateId,
 } from '../core/model';
+import { DEFAULT_OPENING_ID } from '../read/openingIds';
 import type { ThemeId } from '../theme/ids';
 
 /**
@@ -46,6 +47,7 @@ export function isUntouched(letter: Letter): boolean {
   if (letter.title.trim() !== '' || letter.from.trim() !== '') return false;
   if (letter.assets.length > 0 || letter.soundtrack) return false;
   if (letter.theme !== TEMPLATE_THEMES[letter.template ?? 'blank']) return false;
+  if (letter.opening !== DEFAULT_OPENING_ID) return false;
   return isBlankNode(letter.body);
 }
 

@@ -16,6 +16,7 @@ import {
 } from '../src/core/model.js';
 import { isAllowedEmbed, isEmbedSoundtrack } from '../src/letter/embeds.js';
 import { isPreviewSong } from '../src/letter/previewSong.js';
+import { isOpeningId } from '../src/read/openingIds.js';
 import { resolveThemeId } from '../src/theme/ids.js';
 
 /**
@@ -299,4 +300,14 @@ export function findSoundtrackProblem(raw: unknown): BodyProblem | null {
 export function findThemeProblem(raw: unknown): BodyProblem | null {
   if (raw === undefined) return null;
   return resolveThemeId(raw) !== null ? null : 'The theme is not one this server knows.';
+}
+
+/**
+ * Checks the `opening` field of a snapshot as it was sent. Absent means the
+ * default opening animation, because older clients send none. Anything present
+ * must be one of `OPENING_IDS`.
+ */
+export function findOpeningProblem(raw: unknown): BodyProblem | null {
+  if (raw === undefined) return null;
+  return isOpeningId(raw) ? null : 'The opening animation is not one this server knows.';
 }
