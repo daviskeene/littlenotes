@@ -63,5 +63,6 @@ export function snapshotWith(assets: AssetRef[] = [], extraContent: unknown[] = 
     sentAt: 1,
     soundtrack: null,
     theme: 'plain',
+    opening: 'bloom',
   };
 }

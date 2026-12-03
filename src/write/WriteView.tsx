@@ -19,6 +19,7 @@ import {
 import { navigate } from '../core/route';
 import { copy } from '../copy';
 import { NotePreview } from '../read/NotePreview';
+import type { OpeningId } from '../read/openingIds';
 import { SendDialog } from '../send/SendDialog';
 import { SoundtrackChooser } from '../sound/SoundtrackChooser';
 import type { ThemeId } from '../theme/ids';
@@ -146,6 +147,10 @@ export default function WriteView({ letterId }: WriteViewProps) {
 
   const changeTheme = (theme: ThemeId) => editorRef.current?.update({ theme });
   const changeSoundtrack = (soundtrack: SoundtrackAttrs | null) => editorRef.current?.update({ soundtrack });
+  const changeOpening = useCallback((opening: OpeningId) => {
+    editorRef.current?.update({ opening });
+    setSending((prev) => (prev ? { ...prev, opening } : prev));
+  }, []);
 
   const addPhotos = (files: File[]) => {
     editorRef.current?.addPhotos(files);
@@ -266,6 +271,7 @@ export default function WriteView({ letterId }: WriteViewProps) {
             open={sending !== null}
             onClose={() => setSending(null)}
             onLetterChange={onLetterChange}
+            onOpeningChange={changeOpening}
           />
         )}
       </ThemeScope>

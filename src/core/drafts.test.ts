@@ -94,7 +94,7 @@ describe('assets', () => {
 describe('backup', () => {
   it('round-trips letters and their images', async () => {
     const asset = await storedRef(png(9, 9));
-    const letter = letterAt(1000, { title: 'with photo', assets: [asset] });
+    const letter = letterAt(1000, { title: 'with photo', assets: [asset], opening: 'confetti' });
     await putLetter(letter);
     const backup = await exportBackup();
 
@@ -105,6 +105,21 @@ describe('backup', () => {
     expect(await importBackup(backup)).toBe(1);
     expect(await getLetter(letter.id)).toEqual(letter);
     expect(await getAsset(asset.hash)).toBeDefined();
+  });
+
+  it('imports backups saved before opening animations existed and defaults opening to bloom', async () => {
+    const { opening: _omit, ...legacy } = letterAt(1000, { title: 'older note' });
+    const file = new Blob([
+      JSON.stringify({
+        kind: 'notes-backup',
+        version: 1,
+        exportedAt: 1000,
+        letters: [legacy],
+        assets: [],
+      }),
+    ]);
+    expect(await importBackup(file)).toBe(1);
+    expect((await getLetter(legacy.id))?.opening).toBe('bloom');
   });
 
   it('keeps whichever copy of a letter was edited last', async () => {

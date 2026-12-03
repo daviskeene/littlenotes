@@ -1,0 +1,13 @@
+# Sent notes (/n/) and drafts (/w/) stay crawlable on purpose: link unfurlers
+# need to fetch a note's page and its preview image (/api/og/), and search
+# engines can only honour a page's noindex (the X-Robots-Tag header and robots
+# meta tag) if they are allowed to fetch it. No public page links to them.
+User-agent: *
+Allow: /
+Allow: /about
+Allow: /llms.txt
+Allow: /llms-full.txt
+Allow: /api/og/
+Disallow: /api/
+
+Sitemap: https://sendlittlenotes.com/sitemap.xml

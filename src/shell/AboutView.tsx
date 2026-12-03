@@ -57,23 +57,23 @@ export default function AboutView() {
           </div>
         </Section>
 
-        <Section heading={text.sendingHeading}>
+        <Section id="sending" heading={text.sendingHeading}>
           <Paragraphs items={text.sending} />
         </Section>
 
-        <Section heading={text.passcodeHeading}>
+        <Section id="passcodes" heading={text.passcodeHeading}>
           <Paragraphs items={text.passcode} />
         </Section>
 
-        <Section heading={text.keptHeading}>
+        <Section id="retention" heading={text.keptHeading}>
           <Paragraphs items={text.kept} />
         </Section>
 
-        <Section heading={text.songsHeading}>
+        <Section id="songs" heading={text.songsHeading}>
           <Paragraphs items={text.songs} />
         </Section>
 
-        <Section heading={text.takeDownHeading}>
+        <Section id="take-down" heading={text.takeDownHeading}>
           <Paragraphs items={text.takeDown} />
         </Section>
       </article>

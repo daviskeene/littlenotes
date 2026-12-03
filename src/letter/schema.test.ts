@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { JSONContent } from '@tiptap/core';
-import { findBodyProblem, findThemeProblem } from '../../server/schema';
+import { findBodyProblem, findOpeningProblem, findThemeProblem } from '../../server/schema';
 import { FREE_IMAGE_LIMITS, PHOTO_STICKER_LIMITS, STICKER_IDS, STICKER_LIMITS } from '../core/model';
+import { OPENING_IDS } from '../read/openingIds';
 import { THEME_IDS } from '../theme/ids';
 import { letterContent, letterSchema } from './extensions';
 
@@ -265,5 +266,20 @@ describe('themes on the server', () => {
       expect(findThemeProblem(theme), theme).toBeNull();
     }
     expect(findThemeProblem('unknown-theme')).not.toBeNull();
+  });
+});
+
+describe('opening animation on the server', () => {
+  it('accepts an omitted opening and every built-in opening id', () => {
+    expect(findOpeningProblem(undefined)).toBeNull();
+    for (const id of OPENING_IDS) {
+      expect(findOpeningProblem(id), id).toBeNull();
+    }
+  });
+
+  it('rejects unknown or malformed opening ids', () => {
+    for (const bad of ['fireworks', 'Bloom', '', null, 42, { id: 'bloom' }]) {
+      expect(findOpeningProblem(bad), JSON.stringify(bad)).not.toBeNull();
+    }
   });
 });

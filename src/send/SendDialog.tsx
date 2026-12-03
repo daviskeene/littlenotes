@@ -1,5 +1,13 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import type { Icon } from '@phosphor-icons/react/dist/lib/types';
+import { ConfettiIcon } from '@phosphor-icons/react/dist/csr/Confetti';
+import { EnvelopeOpenIcon } from '@phosphor-icons/react/dist/csr/EnvelopeOpen';
+import { FlowerIcon } from '@phosphor-icons/react/dist/csr/Flower';
+import { FlowerTulipIcon } from '@phosphor-icons/react/dist/csr/FlowerTulip';
+import { HeartIcon } from '@phosphor-icons/react/dist/csr/Heart';
+import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play';
 import { ShuffleIcon } from '@phosphor-icons/react/dist/csr/Shuffle';
+import { SparkleIcon } from '@phosphor-icons/react/dist/csr/Sparkle';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
 import { copy } from '../copy';
 import { BackupFormatError, getLetter, importBackup, localAssetResolver } from '../core/drafts';
@@ -7,10 +15,12 @@ import { LIMITS, type Letter, type SentRecord, type Visibility } from '../core/m
 import { generatePassphrase } from '../core/passphrase';
 import { deleteRemoteLetter, letterUrl, RemoteError, sendLetter, type SendProgress } from '../core/remote';
 import { NoteThumbnail } from '../read/NoteThumbnail';
+import { OPENING_IDS, type OpeningId } from '../read/openingIds';
 import { getTheme } from '../theme/themes';
 import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { Modal } from '../ui/Modal';
+import { rovingIndex } from '../ui/roving';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { SwapLabel } from '../ui/SwapLabel';
 import { saveBackupFile } from '../write/backupFile';
@@ -19,12 +29,23 @@ import { claimBackupHint, isBodyEmpty, safeLocalStorage, sendFailure, type SendF
 import { TURNSTILE_SITE_KEY, TurnstileWidget } from './TurnstileWidget';
 import './SendDialog.css';
 
+const OPENING_ICONS: Record<OpeningId, Icon> = {
+  bloom: FlowerIcon,
+  confetti: ConfettiIcon,
+  sparkles: SparkleIcon,
+  hearts: HeartIcon,
+  unfold: EnvelopeOpenIcon,
+  petals: FlowerTulipIcon,
+};
+
 export interface SendDialogProps {
   letter: Letter;
   open: boolean;
   onClose: () => void;
   /** Called with the letter after its `sent` record changes, so the caller can persist and re-render it. */
   onLetterChange: (letter: Letter) => void;
+  /** Called when the writer chooses a different opening animation, so the draft persists immediately. */
+  onOpeningChange?: (opening: OpeningId) => void;
 }
 
 /** Mounted only while open, so every opening starts from the letter as it is now. */
@@ -46,14 +67,17 @@ function isOnline(): boolean {
   return typeof navigator === 'undefined' || navigator.onLine !== false;
 }
 
-function SendSheet({ letter, onClose, onLetterChange }: Omit<SendDialogProps, 'open'>) {
+function SendSheet({ letter, onClose, onLetterChange, onOpeningChange }: Omit<SendDialogProps, 'open'>) {
   const ids = useId();
   const headingId = `${ids}-heading`;
   const ruleId = `${ids}-rule`;
+  const openingLabelId = `${ids}-opening`;
 
   const [sent, setSent] = useState<SentRecord | null>(letter.sent);
   const [view, setView] = useState<View>('form');
   const [visibility, setVisibility] = useState<Visibility>(letter.sent?.visibility ?? 'link');
+  const [opening, setOpening] = useState<OpeningId>(letter.opening);
+  const [previewTrigger, setPreviewTrigger] = useState(0);
   const [passcode, setPasscode] = useState(letter.sent?.passcode ?? '');
   const [passcodeInvalid, setPasscodeInvalid] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
@@ -73,6 +97,7 @@ function SendSheet({ letter, onClose, onLetterChange }: Omit<SendDialogProps, 'o
   const fileRef = useRef<HTMLInputElement>(null);
   const copyLinkRef = useRef<HTMLButtonElement>(null);
   const takeDownRef = useRef<HTMLButtonElement>(null);
+  const openingButtons = useRef<(HTMLButtonElement | null)[]>([]);
   /** Where focus goes after the next render, since the control that had it may just have been removed. */
   const focusNext = useRef<'copyLink' | 'takeDown' | 'sheet' | null>(null);
   const copiedTimer = useRef<number | undefined>(undefined);
@@ -81,9 +106,24 @@ function SendSheet({ letter, onClose, onLetterChange }: Omit<SendDialogProps, 'o
   // A send that finishes after the dialog closes must still reach the caller, or the remote copy is orphaned.
   const onLetterChangeRef = useRef(onLetterChange);
   onLetterChangeRef.current = onLetterChange;
+  const onOpeningChangeRef = useRef(onOpeningChange);
+  onOpeningChangeRef.current = onOpeningChange;
+  const openingRef = useRef(opening);
+  openingRef.current = opening;
   const commit = (record: SentRecord | null) => {
-    onLetterChangeRef.current({ ...letter, sent: record, updatedAt: Date.now() });
+    onLetterChangeRef.current({ ...letter, opening: openingRef.current, sent: record, updatedAt: Date.now() });
     if (mounted.current) setSent(record);
+  };
+
+  const selectOpening = (next: OpeningId) => {
+    setPreviewTrigger((n) => n + 1);
+    if (next === opening) return;
+    setOpening(next);
+    if (onOpeningChangeRef.current) {
+      onOpeningChangeRef.current(next);
+    } else {
+      onLetterChangeRef.current({ ...letter, opening: next, sent, updatedAt: Date.now() });
+    }
   };
 
   useEffect(() => {
@@ -150,7 +190,7 @@ function SendSheet({ letter, onClose, onLetterChange }: Omit<SendDialogProps, 'o
 
     try {
       const record = await sendLetter(
-        { ...letter, sent },
+        { ...letter, opening, sent },
         {
           visibility,
           passcode: nextPasscode,
@@ -442,6 +482,57 @@ function SendSheet({ letter, onClose, onLetterChange }: Omit<SendDialogProps, 'o
           </div>
         </div>
 
+        <fieldset className="sn-opening" disabled={sending}>
+          <div className="sn-opening__head">
+            <span id={openingLabelId} className="sn-opening__label">
+              {copy.send.openingLabel}
+            </span>
+            <button
+              type="button"
+              className="sn-opening__preview"
+              aria-label={copy.send.previewOpeningLabel(copy.openings[opening])}
+              onClick={() => setPreviewTrigger((n) => n + 1)}
+              disabled={sending}
+            >
+              <PlayIcon weight="fill" aria-hidden="true" />
+              <span>{copy.send.previewOpening}</span>
+            </button>
+          </div>
+          <div className="sn-opening__options" role="radiogroup" aria-labelledby={openingLabelId}>
+            {OPENING_IDS.map((id, i) => {
+              const checked = id === opening;
+              const Icon = OPENING_ICONS[id];
+              const label = copy.openings[id];
+              return (
+                <button
+                  key={id}
+                  ref={(el) => {
+                    openingButtons.current[i] = el;
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  tabIndex={checked ? 0 : -1}
+                  className="sn-opening__option"
+                  onClick={() => selectOpening(id)}
+                  onKeyDown={(event) => {
+                    const next = rovingIndex(event, i, OPENING_IDS.length);
+                    if (next === null) return;
+                    event.preventDefault();
+                    selectOpening(OPENING_IDS[next]);
+                    openingButtons.current[next]?.focus();
+                  }}
+                >
+                  <Icon className="sn-opening__icon" weight={checked ? 'fill' : undefined} aria-hidden="true" />
+                  <span className="sn-opening__name" data-label={label}>
+                    {label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
         {sent === null && TURNSTILE_SITE_KEY && (
           <TurnstileWidget
             siteKey={TURNSTILE_SITE_KEY}
@@ -510,6 +601,8 @@ function SendSheet({ letter, onClose, onLetterChange }: Omit<SendDialogProps, 'o
           photos={letter.assets}
           resolveAsset={localAssetResolver}
           locked={visibility === 'passcode'}
+          opening={opening}
+          previewTrigger={previewTrigger}
         />
         <header className="sn-header">
           <h2 id={headingId} className="modal__title">
