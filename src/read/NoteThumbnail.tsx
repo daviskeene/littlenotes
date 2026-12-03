@@ -75,7 +75,7 @@ export function NoteThumbnail({
     const closed = closedRef.current;
     if (!host) return;
     const card = closed?.querySelector<HTMLElement>('.rd-card') ?? closed;
-    const button = closed?.querySelector<HTMLElement>('.rd-open, .rd-lock');
+    const button = closed?.querySelector<HTMLElement>('.rd-open, .rd-lock__go');
     let origin = { x: SCREEN_WIDTH / 2, y: SCREEN_HEIGHT * 0.56 };
     if (button && closed) {
       const closedBox = closed.getBoundingClientRect();
