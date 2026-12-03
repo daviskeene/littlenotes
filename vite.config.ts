@@ -4,7 +4,7 @@ import path from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { devApi } from './server/dev-plugin';
-import { previewBlock, siteTags } from './server/og/tags';
+import { ABOUT_PATH, aboutTags, injectTags, previewBlock, siteTags } from './server/og/tags';
 import { ICON_WEIGHTS_USED } from './src/ui/iconWeight';
 
 /** Default production origin baked into static discovery files under `public/`. */
@@ -31,13 +31,32 @@ function siteOrigin(vars: NodeJS.ProcessEnv): string {
 /**
  * Writes the page title, description and the site's link-preview tags from
  * `src/copy.ts` into index.html, which cannot import it, so the words live in
- * one place. The reader replaces the title at runtime with the letter's own,
- * and the server swaps the whole block for a note's own tags on `/n/:id`.
+ * one place, and writes the About page's copy of it with its own tags. The
+ * reader replaces the title at runtime with the letter's own, and the server
+ * swaps the whole block for a note's own tags on `/n/:id`.
  */
 function pageMeta(): Plugin {
+  let outDir = 'dist';
   return {
     name: 'notes-page-meta',
-    transformIndexHtml: (html) => html.replace('</head>', () => `  ${previewBlock(siteTags(siteOrigin(process.env)))}\n  </head>`),
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    // The dev server answers `/about` with index.html, so it picks the About tags from the requested path.
+    transformIndexHtml: (html, ctx) => {
+      const origin = siteOrigin(process.env);
+      const pathname = (ctx.originalUrl ?? '').split(/[?#]/)[0];
+      const tags = pathname === ABOUT_PATH ? aboutTags(origin) : siteTags(origin);
+      return html.replace('</head>', () => `  ${previewBlock(tags)}\n  </head>`);
+    },
+    // The build writes `about.html` (index.html with the About tags), which vercel.json rewrites `/about` to.
+    writeBundle: {
+      sequential: true,
+      async handler() {
+        const html = await readFile(path.join(outDir, 'index.html'), 'utf8');
+        await writeFile(path.join(outDir, 'about.html'), injectTags(html, aboutTags(siteOrigin(process.env))), 'utf8');
+      },
+    },
   };
 }
 

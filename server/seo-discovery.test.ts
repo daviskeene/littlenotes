@@ -9,7 +9,11 @@ describe('vercel.json static discovery routing', () => {
   it('excludes robots.txt, sitemap.xml, llms.txt, and llms-full.txt from the SPA catch-all rewrite', async () => {
     const config = JSON.parse(await readFile(path.join(ROOT, 'vercel.json'), 'utf8')) as {
       rewrites: Array<{ source: string; destination: string }>;
-      headers: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+      headers: Array<{
+        source: string;
+        has?: Array<{ type: string; key: string }>;
+        headers: Array<{ key: string; value: string }>;
+      }>;
     };
 
     const spaRewrite = config.rewrites.find((r) => r.destination === '/index.html');
@@ -37,6 +41,17 @@ describe('vercel.json static discovery routing', () => {
       expect(pattern.test(appPath), `${appPath} should rewrite to /index.html`).toBe(true);
     }
 
+    // /about is served from its own prerendered HTML so its canonical and Open Graph tags are right before JS runs.
+    const aboutRewrite = config.rewrites.find((r) => r.source === '/about');
+    expect(aboutRewrite?.destination).toBe('/about.html');
+    expect(config.rewrites.indexOf(aboutRewrite!)).toBeLessThan(config.rewrites.indexOf(spaRewrite!));
+
+    // Legacy `/?text=` links carry the whole note in the URL, so they are noindex too.
+    const legacy = config.headers.find(
+      (h) => h.source === '/' && h.has?.some((c) => c.type === 'query' && c.key === 'text'),
+    );
+    expect(legacy?.headers.some((h) => h.key === 'X-Robots-Tag' && h.value.includes('noindex'))).toBe(true);
+
     // Private routes keep X-Robots-Tag: noindex headers.
     for (const privatePrefix of ['/n/(.*)', '/w/(.*)', '/api/(.*)']) {
       const rule = config.headers.find((h) => h.source === privatePrefix);
@@ -46,15 +61,17 @@ describe('vercel.json static discovery routing', () => {
 });
 
 describe('public discovery files and index.html', () => {
-  it('ships a valid robots.txt allowing public pages and disallowing private routes', async () => {
+  it('ships a robots.txt that lets crawlers fetch note pages and preview images but not the private API', async () => {
     const robots = await readFile(path.join(ROOT, 'public', 'robots.txt'), 'utf8');
     expect(robots).toContain('User-agent: *');
     expect(robots).toContain('Allow: /');
     expect(robots).toContain('Allow: /about');
     expect(robots).toContain('Allow: /llms.txt');
     expect(robots).toContain('Allow: /llms-full.txt');
-    expect(robots).toContain('Disallow: /n/');
-    expect(robots).toContain('Disallow: /w/');
+    // Unfurlers must reach /n/:id and /api/og/:id, and search engines must fetch /n/ and /w/ to see their noindex.
+    expect(robots).not.toMatch(/^Disallow: \/n\//m);
+    expect(robots).not.toMatch(/^Disallow: \/w\//m);
+    expect(robots).toContain('Allow: /api/og/');
     expect(robots).toContain('Disallow: /api/');
     expect(robots).toMatch(/^Sitemap:\s+https:\/\/.+\/sitemap\.xml$/m);
   });

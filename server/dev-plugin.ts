@@ -20,13 +20,20 @@ import { handleNotePage, OG_IMAGE_PREFIX } from './og/page.js';
  * running server would send it (transformed by Vite in development, the built
  * file in preview), and its preview image from `/api/og/:id`. Every other
  * `/n/*` page gets the same Referrer-Policy and X-Robots-Tag headers as in
- * production.
+ * production, as do `/w/*` and legacy `/?text=` links, and `.txt` and `.xml`
+ * files are sent as UTF-8 as vercel.json declares them.
  */
 export function devApi(): Plugin {
   let env: Env | null = null;
 
   /** One `/n/<id>` segment, as vercel.json's `/n/:id` rewrite matches. */
   const notePath = /^\/n\/[^/]+$/;
+
+  /** A legacy note link, `/?text=...`, which vercel.json marks noindex. */
+  const legacyQuery = /[?&]text=/;
+
+  /** Discovery files under `public/`, which production serves as UTF-8. */
+  const staticCharset = /\.(txt|xml)$/;
 
   const middleware =
     (shell: (url: string) => Promise<string>): Connect.NextHandleFunction =>
@@ -36,9 +43,12 @@ export function devApi(): Plugin {
       if (pathname.startsWith('/n/')) {
         res.setHeader('Referrer-Policy', 'no-referrer');
         res.setHeader('X-Robots-Tag', 'noindex');
-      } else if (pathname.startsWith('/w/')) {
+      } else if (pathname.startsWith('/w/') || (pathname === '/' && legacyQuery.test(req.url ?? ''))) {
         res.setHeader('X-Robots-Tag', 'noindex');
       }
+      // Vite's static server sends `text/plain` and `application/xml` with no charset, so browsers misread UTF-8 in llms.txt.
+      const charset = staticCharset.exec(pathname);
+      if (charset) res.setHeader('Content-Type', `${charset[1] === 'xml' ? 'application/xml' : 'text/plain'}; charset=utf-8`);
       const isNote = notePath.test(pathname) && (method === 'GET' || method === 'HEAD');
       if (!isNote && pathname !== '/api' && !pathname.startsWith('/api/')) {
         next();

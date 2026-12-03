@@ -108,7 +108,7 @@ Passcode-protected notes are end-to-end encrypted in the browser using WebCrypto
 No. Neither the writer nor the recipient needs an account. Drafts are stored locally in your browser, and recipients open sent notes directly from the link.
 
 ### Can Google or AI crawlers find notes I send to friends?
-No. Private note URLs (`/n/*`), local drafts (`/w/*`), and API routes (`/api/*`) are disallowed in `robots.txt` and carry both `X-Robots-Tag: noindex` HTTP headers and `<meta name="robots" content="noindex, nofollow" />` HTML tags, plus `Referrer-Policy: no-referrer`.
+No. Private note URLs (`/n/*`), local drafts (`/w/*`), legacy `/?text=` links, and API routes (`/api/*`) carry `X-Robots-Tag: noindex` HTTP headers, and note pages also carry `<meta name="robots" content="noindex, nofollow" />` and `Referrer-Policy: no-referrer`. Note URLs are unguessable and never listed in the sitemap or linked from public pages.
 
 ### Can the server read my passcode-protected note?
 No. Passcode-protected notes are end-to-end encrypted in your browser with AES-256-GCM before upload. Only a derived authentication key hash is stored on the server to verify attempts and enforce lockout.

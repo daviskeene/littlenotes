@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { copy } from '../../src/copy.js';
 import {
+  aboutTags,
   PREVIEW_END,
   PREVIEW_START,
   escapeHtml,
@@ -127,6 +128,20 @@ describe('siteTags', () => {
     expect(webApp?.url).toBe('https://sendlittlenotes.com/');
     expect(faq?.url).toBe('https://sendlittlenotes.com/about');
     expect(faq?.mainEntity?.some((q) => q.name === copy.about.passcodeHeading && q.acceptedAnswer.text === copy.about.passcode.join(' '))).toBe(true);
+  });
+});
+
+describe('aboutTags', () => {
+  it('gives the About page its own title, description, og:url and canonical in place of the home page’s', () => {
+    const html = injectTags(SHELL, aboutTags('https://notes.test'));
+    expect(html).toContain(`<title>${escapeHtml(copy.about.title)}</title>`);
+    expect(content(html, 'description')).toBe(copy.about.description);
+    expect(content(html, 'og:title')).toBe(copy.about.heading);
+    expect(content(html, 'og:url')).toBe('https://notes.test/about');
+    expect(content(html, 'robots')).toBe('index, follow');
+    expect(html).toContain('<link rel="canonical" href="https://notes.test/about" />');
+    expect(html).not.toContain('<link rel="canonical" href="https://notes.test/" />');
+    expect(html.split(PREVIEW_START)).toHaveLength(2);
   });
 });
 

@@ -223,3 +223,23 @@ export function siteTags(origin: string): PageTags {
     },
   };
 }
+
+/** Path of the About page; the build writes its HTML, with `aboutTags`, to `about.html`. */
+export const ABOUT_PATH = '/about';
+
+/**
+ * The About page's tags: its own title, description, `og:url` and canonical,
+ * so crawlers that read the served HTML without running the app do not treat
+ * `/about` as a duplicate of `/`. Everything else matches `siteTags`.
+ */
+export function aboutTags(origin: string): PageTags {
+  const site = siteTags(origin);
+  return {
+    ...site,
+    title: copy.about.title,
+    heading: copy.about.heading,
+    description: copy.about.description,
+    url: origin ? `${origin}${ABOUT_PATH}` : null,
+    canonical: origin ? `${origin}${ABOUT_PATH}` : null,
+  };
+}

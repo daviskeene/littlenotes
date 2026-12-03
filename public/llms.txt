@@ -29,4 +29,4 @@ Little Notes is local-first: drafts stay privately in your browser until you cho
 ## Crawling Policy
 
 - Public pages intended for indexing: `/` and `/about` (plus `/llms.txt` and `/llms-full.txt`).
-- Private routes that must not be crawled or indexed: `/n/*` (sent notes), `/w/*` (local drafts), and `/api/*`.
+- Private routes that must not be indexed: `/n/*` (sent notes), `/w/*` (local drafts), and `/api/*`. They answer with `X-Robots-Tag: noindex`; `/api/*` is also disallowed in `robots.txt`, except `/api/og/*`, which serves link-preview images.
