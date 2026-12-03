@@ -329,6 +329,29 @@
   margin-top: 0.85em;
 }
 
+.about__link {
+  color: var(--ui-label);
+  font-weight: var(--ui-weight-medium);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 28%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  border-radius: 3px;
+  transition: text-decoration-color var(--ui-dur-fast) var(--ui-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .about__link:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+.about__section .about__copyright {
+  margin-top: 24px;
+  font-size: var(--ui-text-footnote);
+  color: var(--ui-label-2);
+}
+
 /* The live backup status and its actions, inset in the section that explains them. */
 .about__backup {
   display: flex;
