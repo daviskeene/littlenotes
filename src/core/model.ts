@@ -1,4 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
+import { DEFAULT_OPENING_ID, parseOpeningId, type OpeningId } from '../read/openingIds.js';
 import { DEFAULT_THEME_ID, parseThemeId, type ThemeId } from '../theme/ids.js';
 
 /**
@@ -78,6 +79,8 @@ export interface Letter {
   soundtrack: SoundtrackAttrs | null;
   /** How the letter looks, for the writer and the reader alike; one of `THEME_IDS` in `src/theme/ids.ts`. */
   theme: ThemeId;
+  /** How the letter reveals itself when the reader opens it; one of `OPENING_IDS` in `src/read/openingIds.ts`. */
+  opening: OpeningId;
   /**
    * The starting point the writer chose for this letter, one of `TEMPLATE_IDS`.
    * Local to the writer and never uploaded; a letter stored without one reads as `blank`.
@@ -110,6 +113,8 @@ export interface LetterSnapshot {
   soundtrack: SoundtrackAttrs | null;
   /** The letter's theme, which the reader draws it in. */
   theme: ThemeId;
+  /** The opening animation played when the reader opens the letter. */
+  opening: OpeningId;
 }
 
 /**
@@ -352,6 +357,7 @@ export function newLetter(now: number = Date.now()): Letter {
     sent: null,
     soundtrack: null,
     theme: DEFAULT_THEME_ID,
+    opening: DEFAULT_OPENING_ID,
   };
 }
 
@@ -366,6 +372,7 @@ export function toSnapshot(letter: Letter, sentAt: number): LetterSnapshot {
     sentAt,
     soundtrack: letter.soundtrack ? { ...letter.soundtrack } : null,
     theme: letter.theme,
+    opening: letter.opening,
   };
 }
 
@@ -540,6 +547,7 @@ export function parseLetter(value: unknown): Letter | null {
     sent: sentRecord,
     soundtrack: parseSoundtrack(value.soundtrack),
     theme: parseThemeId(value.theme),
+    opening: parseOpeningId(value.opening),
     template: parseTemplateId(value.template),
   };
 }
@@ -561,5 +569,6 @@ export function parseSnapshot(value: unknown): LetterSnapshot | null {
     sentAt,
     soundtrack: parseSoundtrack(value.soundtrack),
     theme: parseThemeId(value.theme),
+    opening: parseOpeningId(value.opening),
   };
 }

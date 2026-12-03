@@ -161,6 +161,12 @@ export const copy = {
     sentHeading: 'Sent',
     /** Accessible name for the choice of who can open the note. */
     visibilityLabel: 'Who can open this note',
+    /** Label for the choice of opening animation in the send dialog. */
+    openingLabel: 'Opening animation',
+    /** Button that replays the selected opening animation on the thumbnail. */
+    previewOpening: 'Preview',
+    /** Accessible name for the preview button when replaying a named opening animation. */
+    previewOpeningLabel: (name: string) => `Preview ${name} opening`,
     openOptionLabel: 'Anyone with the link',
     passcodeOptionLabel: 'Passcode',
     passcodeOptionDescription: 'Encrypted in your browser before sending. Readers need a passcode you share separately.',
@@ -325,6 +331,16 @@ export const copy = {
     grove: 'Grove',
     liner: 'Liner',
     afterhours: 'Afterhours',
+  },
+
+  /** Names of the note opening animations, keyed by opening id. */
+  openings: {
+    bloom: 'Bloom',
+    confetti: 'Confetti',
+    sparkles: 'Sparkles',
+    hearts: 'Hearts',
+    unfold: 'Unfold',
+    petals: 'Petals',
   },
 
   dock: {

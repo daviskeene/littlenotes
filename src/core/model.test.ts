@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { OPENING_IDS } from '../read/openingIds';
 import { TEMPLATE_IDS, newLetter, parseLetter, parseSnapshot, toSnapshot, type Letter } from './model';
 
 const sent = { remoteId: 'r1', editToken: 'tok', sentAt: 5 };
@@ -126,5 +127,26 @@ describe('template', () => {
     expect(parseLetter(newLetter())?.template).toBe('blank');
     expect(parseLetter({ ...newLetter(), template: 'wedding' })?.template).toBe('blank');
     expect(parseLetter({ ...newLetter(), template: 3 })?.template).toBe('blank');
+  });
+});
+
+describe('opening', () => {
+  it('starts as bloom and travels from the letter to its snapshot for every opening id', () => {
+    expect(newLetter().opening).toBe('bloom');
+    for (const opening of OPENING_IDS) {
+      const letter: Letter = { ...newLetter(), opening };
+      expect(roundTrip(letter)?.opening, opening).toBe(opening);
+      expect(toSnapshot(letter, 1).opening, opening).toBe(opening);
+      expect(parseSnapshot(toSnapshot(letter, 1))?.opening, opening).toBe(opening);
+    }
+  });
+
+  it('reads letters and snapshots stored without an opening, or with an unknown one, as bloom', () => {
+    const { opening: _omit, ...stored } = newLetter();
+    expect(parseLetter(stored)?.opening).toBe('bloom');
+    const { opening: _none, ...snapshot } = toSnapshot(newLetter(), 1);
+    expect(parseSnapshot(snapshot)?.opening).toBe('bloom');
+    expect(parseLetter({ ...newLetter(), opening: 'fireworks' })?.opening).toBe('bloom');
+    expect(parseSnapshot({ ...toSnapshot(newLetter(), 1), opening: 7 })?.opening).toBe('bloom');
   });
 });

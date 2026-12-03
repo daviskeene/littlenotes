@@ -74,6 +74,7 @@ const snapshot: LetterSnapshot = {
   sentAt: 1,
   soundtrack: null,
   theme: 'plain',
+  opening: 'bloom',
 };
 
 describe('requests', () => {

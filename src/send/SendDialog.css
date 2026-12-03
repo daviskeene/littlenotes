@@ -192,6 +192,145 @@
   text-wrap: pretty;
 }
 
+/* How the note reveals itself when opened: tactile pill choices with a quick replay on the thumbnail. */
+.sn-opening {
+  min-width: 0;
+  margin: 18px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.sn-opening:disabled {
+  opacity: 0.6;
+}
+
+.sn-opening__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sn-opening__label {
+  font-size: var(--ui-text-footnote);
+  font-weight: var(--ui-weight-medium);
+  color: var(--ui-label-2);
+}
+
+.sn-opening__preview {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+  margin-right: -8px;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: transparent;
+  color: var(--ui-label-2);
+  font-size: var(--ui-text-caption);
+  font-weight: var(--ui-weight-medium);
+  line-height: 1;
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+.sn-opening__preview svg {
+  flex: none;
+  width: 11px;
+  height: 11px;
+}
+
+/* Three equal columns keep the six choices in two even rows at every sheet width. */
+.sn-opening__options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.sn-opening__option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  background: var(--ui-fill);
+  color: var(--ui-label-2);
+  font-size: var(--ui-text-footnote);
+  font-weight: var(--ui-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+.sn-opening__option[aria-checked='true'] {
+  background: var(--ui-tint);
+  color: var(--ui-on-tint);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.sn-opening__icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* Each label reserves the width of its semibold form, so choosing an option never nudges its neighbours. */
+.sn-opening__name {
+  display: inline-grid;
+}
+
+.sn-opening__name::after {
+  content: attr(data-label);
+  height: 0;
+  font-weight: var(--ui-weight-semibold);
+  visibility: hidden;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sn-opening__preview:hover:not(:disabled) {
+    background: var(--ui-fill);
+    color: var(--ui-label);
+  }
+
+  .sn-opening__option[aria-checked='false']:hover:not(:disabled) {
+    background: var(--ui-fill-2);
+    color: var(--ui-label);
+  }
+
+  .sn-opening__option[aria-checked='true']:hover:not(:disabled) {
+    background: var(--ui-tint-hover);
+  }
+}
+
+.sn-opening__preview:active:not(:disabled),
+.sn-opening__option:active:not(:disabled) {
+  transform: scale(var(--ui-press-scale));
+}
+
+@media (pointer: coarse) {
+  .sn-opening__preview::after {
+    content: '';
+    position: absolute;
+    inset: -8px -4px;
+  }
+
+  .sn-opening__option {
+    height: 38px;
+    padding: 0 13px;
+  }
+}
+
 /* A recessed note, set apart by its ground rather than a border. */
 .sn-callout {
   margin-top: 16px;
@@ -319,5 +458,10 @@
 
   .sn-submit[data-progress]::before {
     transition: none;
+  }
+
+  .sn-opening__preview:active:not(:disabled),
+  .sn-opening__option:active:not(:disabled) {
+    transform: none;
   }
 }
