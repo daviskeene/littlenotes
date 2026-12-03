@@ -227,9 +227,9 @@ export const copy = {
     loadFailed:
       'This note couldn’t be loaded right now, so check your connection and try again.',
     /** The colophon at the end of an open note reads `footerBefore` + linked `footerName` + `footerAfter`; the linked words go home. There is no closing period. A song credit, when there is one, follows after `footerSeparator`. */
-    footerBefore: 'Send your own ',
+    footerBefore: 'A ',
     footerName: 'little note',
-    footerAfter: '',
+    footerAfter: ' goes a long way',
     /** Between the colophon and the song’s credit when both share one line. */
     footerSeparator: ' · ',
     /** Link home from the page shown when a note cannot be found. */

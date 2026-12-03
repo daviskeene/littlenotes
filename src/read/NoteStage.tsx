@@ -60,8 +60,8 @@ function centreOf(el: Element): Point {
  * The song's provider player is the first child of the open note's column in
  * both states, so React never moves its frame, which would reload it.
  *
- * Every open note ends with one small line of colophon, "Send your own
- * little note", the last two words linking home. The line is the last thing on the page:
+ * Every open note ends with one small line of colophon, "A little note
+ * goes a long way", the words "little note" linking home. The line is the last thing on the page:
  * at the bottom of the window when the note is shorter than the window, and
  * below the note, reached by scrolling to its end, when the note is longer.
  * It never lies over the note's text. A note whose song is an Apple preview
