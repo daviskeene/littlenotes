@@ -5,7 +5,7 @@ import { DEFAULT_OPENING_ID, OPENING_IDS, isOpeningId, parseOpeningId } from './
 describe('openingIds', () => {
   it('defaults to bloom and matches the labels in copy', () => {
     expect(DEFAULT_OPENING_ID).toBe('bloom');
-    expect(OPENING_IDS).toEqual(['bloom', 'confetti', 'sparkles', 'hearts', 'unfold']);
+    expect(OPENING_IDS).toEqual(['bloom', 'confetti', 'sparkles', 'hearts', 'unfold', 'petals']);
     expect([...OPENING_IDS].sort()).toEqual(Object.keys(copy.openings).sort());
   });
 

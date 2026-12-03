@@ -4,7 +4,7 @@
  * one list. Ids are stored in drafts, backups and sent notes, so an id is
  * never renamed or reused for a different animation.
  */
-export const OPENING_IDS = ['bloom', 'confetti', 'sparkles', 'hearts', 'unfold'] as const;
+export const OPENING_IDS = ['bloom', 'confetti', 'sparkles', 'hearts', 'unfold', 'petals'] as const;
 
 export type OpeningId = (typeof OPENING_IDS)[number];
 

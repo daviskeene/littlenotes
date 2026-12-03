@@ -338,6 +338,7 @@ export const copy = {
     sparkles: 'Sparkles',
     hearts: 'Hearts',
     unfold: 'Unfold',
+    petals: 'Petals',
   },
 
   dock: {

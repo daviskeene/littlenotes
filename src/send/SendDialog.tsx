@@ -3,6 +3,7 @@ import type { Icon } from '@phosphor-icons/react/dist/lib/types';
 import { ConfettiIcon } from '@phosphor-icons/react/dist/csr/Confetti';
 import { EnvelopeOpenIcon } from '@phosphor-icons/react/dist/csr/EnvelopeOpen';
 import { FlowerIcon } from '@phosphor-icons/react/dist/csr/Flower';
+import { FlowerTulipIcon } from '@phosphor-icons/react/dist/csr/FlowerTulip';
 import { HeartIcon } from '@phosphor-icons/react/dist/csr/Heart';
 import { PlayIcon } from '@phosphor-icons/react/dist/csr/Play';
 import { ShuffleIcon } from '@phosphor-icons/react/dist/csr/Shuffle';
@@ -34,6 +35,7 @@ const OPENING_ICONS: Record<OpeningId, Icon> = {
   sparkles: SparkleIcon,
   hearts: HeartIcon,
   unfold: EnvelopeOpenIcon,
+  petals: FlowerTulipIcon,
 };
 
 export interface SendDialogProps {

@@ -2,7 +2,7 @@
  * The opening: the product's designed flourish, played once when the reader
  * opens a note.
  *
- * Writers choose from five openings (`OPENING_IDS` in `openingIds.ts`):
+ * Writers choose from six openings (`OPENING_IDS` in `openingIds.ts`):
  * - `bloom` (default): a soft wash of the note's accent blooms outward from the
  *   touch point while the closed note softens away and the open note settles in.
  * - `confetti`: festive confetti bursts from the press point with gravity,
@@ -12,6 +12,8 @@
  * - `hearts`: lightweight hearts rise and drift gently upward from the press.
  * - `unfold`: a clean, blur-free stationery reveal where the closed card lifts
  *   like folded paper and the sheet glides into place.
+ * - `petals`: soft petals drift down across the whole screen on a light
+ *   breeze, flipping as they fall, while the open note settles down into place.
  *
  * In every opening, the note is readable within about a fifth of a second;
  * everything after that is celebratory settling. Only compositor properties
@@ -77,6 +79,7 @@ export const OPENING = {
   confettiMs: 1150,
   sparklesMs: 1050,
   heartsMs: 1150,
+  petalsMs: 1300,
   /** Under reduced motion: one short cross-fade. */
   fadeMs: 180,
 } as const;
@@ -147,7 +150,7 @@ interface CanvasEffectOptions {
   compact?: boolean;
 }
 
-type ParticleOpening = 'confetti' | 'sparkles' | 'hearts';
+type ParticleOpening = 'confetti' | 'sparkles' | 'hearts' | 'petals';
 
 interface ConfettiPiece {
   x: number;
@@ -200,6 +203,35 @@ interface HeartPiece {
   lifeMs: number;
 }
 
+interface PetalPiece {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  length: number;
+  color: string;
+  angle: number;
+  spin: number;
+  flip: number;
+  flipSpeed: number;
+  swayAmp: number;
+  swayFreq: number;
+  swayPhase: number;
+  delayMs: number;
+  lifeMs: number;
+}
+
+/** Draws a rounded petal centred at `(0, 0)`, `length` long and pointed at its base. */
+function drawPetal(ctx: CanvasRenderingContext2D, length: number): void {
+  const h = length / 2;
+  const w = length * 0.34;
+  ctx.beginPath();
+  ctx.moveTo(0, h);
+  ctx.bezierCurveTo(-w * 1.25, h * 0.35, -w, -h * 0.85, 0, -h);
+  ctx.bezierCurveTo(w, -h * 0.85, w * 1.25, h * 0.35, 0, h);
+  ctx.closePath();
+}
+
 /**
  * Runs a single-canvas 60fps particle flourish inside `host`. Returns a handle
  * whose `finished` promise settles when all particles have faded or when `stop`
@@ -230,12 +262,17 @@ function runCanvasEffect(
   const accent = accentColorOf(host);
   const spread = compact ? 0.65 : 1;
   const sizeScale = compact ? 1.15 : 1;
-  const durationMs =
-    kind === 'confetti' ? OPENING.confettiMs : kind === 'sparkles' ? OPENING.sparklesMs : OPENING.heartsMs;
+  const durationMs = {
+    confetti: OPENING.confettiMs,
+    sparkles: OPENING.sparklesMs,
+    hearts: OPENING.heartsMs,
+    petals: OPENING.petalsMs,
+  }[kind];
 
   let confetti: ConfettiPiece[] = [];
   let sparkles: SparklePiece[] = [];
   let hearts: HeartPiece[] = [];
+  let petals: PetalPiece[] = [];
 
   if (kind === 'confetti') {
     const palette = [accent, '#f59e0b', '#38bdf8', '#34d399', '#f472b6', '#a78bfa', '#fb7185', '#fde047'];
@@ -287,6 +324,27 @@ function runCanvasEffect(
         twinklePhase: randomBetween(0, Math.PI * 2),
       };
     });
+  } else if (kind === 'petals') {
+    // Petals fall over the whole surface rather than from the press, so speeds are a share of its height.
+    const palette = [accent, '#f9a8d4', '#f472b6', '#fda4af', '#fb7185', '#f5b8c8'];
+    const count = compact ? 20 : 30;
+    petals = Array.from({ length: count }, (_, i) => ({
+      x: randomBetween(-0.05, 0.95) * width,
+      y: randomBetween(-0.12, 0.55) * height,
+      vx: randomBetween(0.04, 0.12) * width,
+      vy: randomBetween(0.14, 0.26) * height,
+      length: randomBetween(12, 20) * sizeScale,
+      color: i % 4 === 0 ? accent : pick(palette),
+      angle: randomBetween(0, Math.PI * 2),
+      spin: randomBetween(-2.2, 2.2),
+      flip: randomBetween(0, Math.PI * 2),
+      flipSpeed: randomBetween(3, 6),
+      swayAmp: randomBetween(0.03, 0.07) * width,
+      swayFreq: randomBetween(2, 3.6),
+      swayPhase: randomBetween(0, Math.PI * 2),
+      delayMs: i < count * 0.5 ? 0 : randomBetween(40, 320),
+      lifeMs: randomBetween(durationMs * 0.7, durationMs),
+    }));
   } else {
     const palette = [accent, '#f43f5e', '#fb7185', '#f472b6', '#fda4af', '#e11d48'];
     const count = compact ? 18 : 26;
@@ -424,6 +482,31 @@ function runCanvasEffect(
         }
         ctx.restore();
       }
+    } else if (kind === 'petals') {
+      for (const p of petals) {
+        const local = elapsed - p.delayMs;
+        if (local <= 0 || local >= p.lifeMs) continue;
+        const tSec = local / 1000;
+        p.x += (p.vx + Math.sin(tSec * p.swayFreq + p.swayPhase) * p.swayAmp) * dt;
+        p.y += p.vy * dt;
+        p.angle += p.spin * dt;
+        p.flip += p.flipSpeed * dt;
+
+        const progress = local / p.lifeMs;
+        const fadeIn = Math.min(1, local / 180);
+        const fadeOut = progress < 0.6 ? 1 : Math.max(0, 1 - (progress - 0.6) / 0.4);
+
+        ctx.save();
+        ctx.globalAlpha = fadeIn * fadeOut * 0.9;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        // Squashing one axis with the flip reads as the petal turning over in the air.
+        ctx.scale(Math.max(0.2, Math.abs(Math.cos(p.flip))), 1);
+        drawPetal(ctx, p.length);
+        ctx.fillStyle = p.color;
+        ctx.fill();
+        ctx.restore();
+      }
     } else {
       const buoyancy = -135 * spread;
       const drag = Math.pow(0.28, dt);
@@ -521,6 +604,10 @@ export function playOpening({
   const cleanups: (() => void)[] = [];
   const extraPromises: Promise<void>[] = [];
   const stopExtra: (() => void)[] = [];
+  const closedCard =
+    closed && typeof closed.querySelector === 'function'
+      ? (closed.querySelector<HTMLElement>('.rd-card') ?? closed)
+      : closed;
 
   if (reduce) {
     if (closed) {
@@ -530,10 +617,11 @@ export function playOpening({
       note.animate([{ opacity: 0 }, { opacity: 1 }], { duration: OPENING.fadeMs, easing: 'ease', fill: 'backwards' }),
     );
   } else if (opening === 'unfold') {
-    if (closed) {
-      closed.style.transformOrigin = '50% 0%';
+    if (closedCard) {
+      // The card hinges at its own top edge, as folded paper would; the overlay around it is a full-screen box.
+      closedCard.style.transformOrigin = '50% 0%';
       animations.push(
-        closed.animate(
+        closedCard.animate(
           [
             { opacity: 1, transform: 'perspective(1100px) rotateX(0deg) translateY(0px) scale(1)' },
             { opacity: 0, transform: 'perspective(1100px) rotateX(18deg) translateY(-28px) scale(0.96)' },
@@ -655,6 +743,37 @@ export function playOpening({
       const particles = runCanvasEffect(bloomHost, 'sparkles', from, { width, height });
       extraPromises.push(particles.finished);
       stopExtra.push(particles.stop);
+    } else if (opening === 'petals') {
+      if (closed) {
+        closed.style.transformOrigin = `${from.x}px ${from.y}px`;
+        animations.push(
+          closed.animate(
+            [
+              { opacity: 1, transform: 'none' },
+              { opacity: 0, transform: 'translateY(6px) scale(0.985)' },
+            ],
+            { duration: OPENING.closedMs, easing: BLOOM_EASE, fill: 'forwards' },
+          ),
+        );
+      }
+      // The note drifts down into place from just above, the way the petals around it fall.
+      animations.push(
+        note.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: OPENING.inkMs,
+          delay: OPENING.noteDelayMs,
+          easing: EASE_OUT,
+          fill: 'backwards',
+        }),
+        note.animate([{ transform: 'translateY(-12px) scale(0.985)' }, { transform: 'none' }], {
+          duration: OPENING.settleMs,
+          delay: OPENING.noteDelayMs,
+          easing: EASE_OUT,
+          fill: 'backwards',
+        }),
+      );
+      const particles = runCanvasEffect(bloomHost, 'petals', from, { width, height });
+      extraPromises.push(particles.finished);
+      stopExtra.push(particles.stop);
     } else {
       // hearts
       if (closed) {
@@ -706,6 +825,7 @@ export function playOpening({
     for (const cleanup of cleanups) cleanup();
     note.style.transformOrigin = '';
     if (closed) closed.style.transformOrigin = '';
+    if (closedCard) closedCard.style.transformOrigin = '';
   });
 }
 

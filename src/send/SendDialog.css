@@ -245,9 +245,10 @@
   height: 11px;
 }
 
+/* Three equal columns keep the six choices in two even rows at every sheet width. */
 .sn-opening__options {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
 

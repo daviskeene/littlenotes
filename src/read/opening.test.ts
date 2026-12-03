@@ -28,6 +28,7 @@ interface MockElement {
   getBoundingClientRect: () => { left: number; top: number; width: number; height: number };
   animate: (keyframes: Keyframe[], options?: KeyframeAnimationOptions) => MockAnimation;
   getContext: (kind: string) => Record<string, unknown> | null;
+  querySelector: (selector: string) => MockElement | null;
 }
 
 function makeMockCtx() {
@@ -103,6 +104,18 @@ function makeElement(tagName = 'div', ctx: ReturnType<typeof makeMockCtx> | null
       return animation;
     },
     getContext: (kind) => (kind === '2d' ? ctx : null),
+    querySelector(selector) {
+      const className = selector.replace(/^\./, '');
+      const search = (node: MockElement): MockElement | null => {
+        for (const child of node.children) {
+          if (child.className === className) return child;
+          const found = search(child);
+          if (found) return found;
+        }
+        return null;
+      };
+      return search(this);
+    },
   };
   return el;
 }
@@ -192,7 +205,7 @@ describe('playOpening', () => {
     expect(closed.style.transformOrigin).toBe('');
   });
 
-  it.each(['confetti', 'sparkles', 'hearts'] as const)(
+  it.each(['confetti', 'sparkles', 'hearts', 'petals'] as const)(
     'runs a canvas particle layer for %s and cleans up on completion',
     async (opening) => {
       const closed = makeElement();
@@ -227,6 +240,9 @@ describe('playOpening', () => {
 
   it('plays the unfold opening cleanly without blur or injected elements', async () => {
     const closed = makeElement();
+    const card = makeElement();
+    card.className = 'rd-card';
+    closed.append(card);
     const note = makeElement();
     const bloomHost = makeElement();
 
@@ -239,15 +255,17 @@ describe('playOpening', () => {
     });
 
     expect(bloomHost.children).toHaveLength(0);
-    expect(closed.animations[0].keyframes[1].filter).toBeUndefined();
-    expect(String(closed.animations[0].keyframes[1].transform)).toContain('rotateX');
-    expect(closed.style.transformOrigin).toBe('50% 0%');
+    // The card hinges at its own top edge; the full-screen overlay around it is not rotated.
+    expect(closed.animations).toHaveLength(0);
+    expect(card.animations[0].keyframes[1].filter).toBeUndefined();
+    expect(String(card.animations[0].keyframes[1].transform)).toContain('rotateX');
+    expect(card.style.transformOrigin).toBe('50% 0%');
 
-    for (const anim of [...closed.animations, ...note.animations]) anim.resolve();
+    for (const anim of [...card.animations, ...note.animations]) anim.resolve();
     await done;
 
     expect(note.style.transformOrigin).toBe('');
-    expect(closed.style.transformOrigin).toBe('');
+    expect(card.style.transformOrigin).toBe('');
   });
 
   it('falls back to a short cross-fade with no particles for every opening under reduced motion', async () => {
