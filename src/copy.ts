@@ -572,5 +572,15 @@ export const copy = {
       'Open the note and choose Send, then Take down, or delete it from your notes and choose Take down and delete. Either way, the link stops working and the server deletes the note and its photos.',
       'Deleting only your copy leaves the link live. Only the browser that sent a note, or one with its backup loaded, can take it down.',
     ],
+
+    contributorsHeading: 'Contributors',
+    contributorsBefore: 'Little Notes was created by ',
+    creatorName: 'Davis Keene',
+    creatorUrl: 'https://daviskeene.com',
+    contributorsMiddle: ', and it’s open source. You can view the repo on GitHub ',
+    repoLinkText: 'here',
+    repoUrl: 'https://github.com/daviskeene/littlenotes',
+    contributorsAfter: '.',
+    copyright: 'Little Notes © 2026',
   },
 } as const;

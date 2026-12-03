@@ -24,11 +24,11 @@ function Paragraphs({ items }: { items: readonly string[] }) {
 /**
  * What Little Notes is and what happens to a note, as one sheet on the canvas:
  * where drafts are kept, what sending stores and for how long, how a
- * passcode works, who sees a song play, and how to take a note down. The
- * backup status and actions sit with the explanation of where notes live,
- * since that is when a reader wants them; the Backup tray links straight
- * to that section. Six short sections read top to bottom without a table
- * of contents.
+ * passcode works, who sees a song play, how to take a note down, and who made
+ * it. The backup status and actions sit with the explanation of where notes
+ * live, since that is when a reader wants them; the Backup tray links straight
+ * to that section. Short sections read top to bottom without a table of
+ * contents.
  */
 export default function AboutView() {
   const { letters, backupStatus, saveBackup, chooseBackup } = useShell();
@@ -75,6 +75,21 @@ export default function AboutView() {
 
         <Section id="take-down" heading={text.takeDownHeading}>
           <Paragraphs items={text.takeDown} />
+        </Section>
+
+        <Section id="contributors" heading={text.contributorsHeading}>
+          <p>
+            {text.contributorsBefore}
+            <a className="about__link" href={text.creatorUrl} target="_blank" rel="noopener noreferrer">
+              {text.creatorName}
+            </a>
+            {text.contributorsMiddle}
+            <a className="about__link" href={text.repoUrl} target="_blank" rel="noopener noreferrer">
+              {text.repoLinkText}
+            </a>
+            {text.contributorsAfter}
+          </p>
+          <p className="about__copyright">{text.copyright}</p>
         </Section>
       </article>
     </div>
