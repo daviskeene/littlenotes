@@ -159,6 +159,7 @@ export function NoteStage({
         {copy.reader.footerName}
       </a>
       {copy.reader.footerAfter}
+      {!preview && copy.reader.footerEnd}
     </span>
   );
   // On the render where the note has just opened, `wasOpen` has not caught up yet, which keeps the
