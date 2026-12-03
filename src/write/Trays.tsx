@@ -20,22 +20,35 @@ import { activeTextStyle, applyTextStyle, blockContext, TEXT_STYLES, type TextSt
  */
 
 /** Radio-like rows: one Tab stop, arrows and Home/End move between the options. */
-function useRoving(count: number) {
+function useRoving(count: number, onMove?: (next: number) => void) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKeyDown = (index: number) => (event: KeyboardEvent<HTMLButtonElement>) => {
     const next = rovingIndex(event, index, count);
     if (next === null) return;
     event.preventDefault();
-    refs.current[next]?.focus();
+    onMove?.(next);
+    const el = refs.current[next];
+    el?.focus();
+    el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   };
   const ref = (index: number) => (el: HTMLButtonElement | null) => {
     refs.current[index] = el;
   };
-  return { ref, onKeyDown };
+  return { ref, refs, onKeyDown };
 }
 
 export function ThemeTray({ value, onChange }: { value: ThemeId; onChange: (theme: ThemeId) => void }) {
   const roving = useRoving(THEMES.length);
+  const selectedIndex = THEMES.findIndex((theme) => theme.id === value);
+
+  useEffect(() => {
+    if (selectedIndex >= 0) {
+      roving.refs.current[selectedIndex]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    }
+    // Only bring the chosen theme into view when the tray first mounts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <div className="tray-themes" role="radiogroup" aria-label={copy.dock.trays.themeLabel}>
       {THEMES.map((theme, index) => {
@@ -158,7 +171,8 @@ export function PhotoTray({ onFiles }: { onFiles: (files: File[]) => void }) {
 
 /** The sticker set; pressing one places it on the note. */
 export function StickerTray({ onPick }: { onPick: (id: StickerId) => void }) {
-  const roving = useRoving(STICKER_IDS.length);
+  const [active, setActive] = useState(0);
+  const roving = useRoving(STICKER_IDS.length, setActive);
   const uid = useId().replace(/:/g, '');
   return (
     <div className="tray-stickers" role="group" aria-label={copy.dock.trays.stickerLabel}>
@@ -168,11 +182,14 @@ export function StickerTray({ onPick }: { onPick: (id: StickerId) => void }) {
           ref={roving.ref(index)}
           type="button"
           className="tray-sticker"
-          tabIndex={index === 0 ? 0 : -1}
+          tabIndex={index === active ? 0 : -1}
           aria-label={copy.stickers.names[def.id]}
           title={copy.stickers.names[def.id]}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => onPick(def.id)}
+          onClick={() => {
+            setActive(index);
+            onPick(def.id);
+          }}
           onKeyDown={roving.onKeyDown(index)}
         >
           <StickerArt id={def.id} uid={`${uid}-${def.id}`} className="tray-sticker__art" />

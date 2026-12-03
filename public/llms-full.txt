@@ -33,14 +33,19 @@ Writers can start from five templates:
 - **Blank**
 
 ### Stationery Themes
-Every note uses one of seven curated themes, each with its own ground color, optional paper surface/grain, typography, accent color, and photo framing:
+Every note uses one of twelve curated themes, each with its own ground color, optional paper surface/grain, typography, accent color, and photo framing:
 1. **Plain** — Clean white sheet using Allo typography with a cobalt accent.
 2. **Riso** — Warm white card on textured ultramarine with Caprasimo display type, Karla body text, and white print borders on freeform photos (celebratory / birthdays).
 3. **Pop** — Solid marigold ground with heavy condensed Archivo navy typography (funny recaps / inside jokes).
 4. **Blush** — Dusty rose ground with Newsreader display serif and Source Sans 3 body text (tender / thinking of someone).
 5. **Grove** — Archival bone card on textured olive-sage with Young Serif headings, Literata body serif, and warm print photo borders (thank-yous / trips / photo notes).
 6. **Liner** — Cool slate insert with Schibsted Grotesk headings and IBM Plex Mono body text (sharing songs, links, and recommendations).
-7. **Afterhours** — Dark ink-charcoal ground with Piazzolla display serif, Atkinson Hyperlegible Next body text, amber accent, and dark UI chrome (late-night notes).
+7. **Sunroom** — Buttercream linen ground with Fraunces display serif in burnt sienna, Plus Jakarta Sans body text, and warm-cream print borders on freeform photos (warm catch-ups / sunny afternoons).
+8. **Cobalt** — Powder-blue ground with Bricolage Grotesque display headings in deep navy, DM Sans body text, and vermilion accents (crisp updates / fresh starts).
+9. **Matcha** — Pale celadon insert on botanical sage with Instrument Serif headings, Work Sans body text, and fig-plum accents (unhurried letters / quiet seasons).
+10. **Afterhours** — Dark ink-charcoal ground with Piazzolla display serif, Atkinson Hyperlegible Next body text, amber accent, and dark UI chrome (late-night notes).
+11. **Velvet** — Deep aubergine ground under fine static grain with Cormorant Garamond headings in warm ivory, Figtree body text, soft rose-peach accents, and dark UI chrome (heartfelt / dramatic notes after dark).
+12. **Tide** — Deep midnight ocean teal ground with Syne display headings in sea-foam white, Lora body serif, bright seafoam accents, and dark UI chrome (calm reflections / coastal evenings).
 
 ### Text Formatting
 Notes include a title, optional sender name, and rich-text body supporting headings, body paragraphs, blockquotes, lists, bold, italic, underline, strikethrough, and hyperlinks.
@@ -50,8 +55,8 @@ Notes include a title, optional sender name, and rich-text body supporting headi
 - Photos can sit inline with the text or be lifted onto the canvas so they can be dragged anywhere, resized, rotated, and layered forward or backward (including full keyboard controls).
 
 ### Hand-Drawn Stickers
-14 built-in stickers can be placed on the page or stuck directly onto photos, then resized, rotated, and layered:
-Stamp, Airmail label, Tape, Wax seal, Gold star, Heart, Daisy, Postmark, Underline, Arrow, Circle, Burst, Exclamation marks, and XO.
+26 built-in stickers can be placed on the page or stuck directly onto photos, then resized, rotated, and layered:
+Stamp, Airmail label, Tape, Wax seal, Gold star, Heart, Daisy, Sunshine, Crescent moon, Birthday cake, Ribbon bow, Four-leaf clover, Coffee mug, Cassette tape, Love letter, Postmark, Underline, Arrow, Circle, Burst, Exclamation marks, XO, Sparkles, Squiggle, Floating hearts, and Smiley face.
 
 ### Songs & Embedded Media
 - **Soundtrack**: Attach one song that plays when the reader opens the note.

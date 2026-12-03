@@ -4,7 +4,20 @@
  * stored in drafts, backups and sent notes, so an id is never renamed or
  * reused for a different look.
  */
-export const THEME_IDS = ['plain', 'riso', 'pop', 'blush', 'grove', 'liner', 'afterhours'] as const;
+export const THEME_IDS = [
+  'plain',
+  'riso',
+  'pop',
+  'blush',
+  'grove',
+  'liner',
+  'sunroom',
+  'cobalt',
+  'matcha',
+  'afterhours',
+  'velvet',
+  'tide',
+] as const;
 
 export type ThemeId = (typeof THEME_IDS)[number];
 

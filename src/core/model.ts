@@ -268,6 +268,14 @@ export const STICKER_IDS = [
   'goldStar',
   'heart',
   'daisy',
+  'sun',
+  'moon',
+  'cake',
+  'ribbon',
+  'clover',
+  'coffee',
+  'cassette',
+  'envelope',
   'postmark',
   'underline',
   'arrow',
@@ -275,6 +283,10 @@ export const STICKER_IDS = [
   'burst',
   'exclaim',
   'xo',
+  'sparkles',
+  'squiggle',
+  'hearts',
+  'smiley',
 ] as const;
 
 export type StickerId = (typeof STICKER_IDS)[number];
