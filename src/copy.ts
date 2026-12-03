@@ -252,6 +252,53 @@ export const copy = {
     songPlayerLabel: 'Song player',
   },
 
+  snippet: {
+    /** Action shown in the selection popover to open the snippet creator. */
+    trigger: 'Share snippet',
+    /** Accessible name for the floating bar that offers to share the selected text. */
+    selectionToolbarLabel: 'Share selected text',
+    /** Modal heading for the snippet creator. */
+    heading: 'Share snippet',
+    /** Accessible name for the live snippet card preview. */
+    previewLabel: 'Snippet preview',
+    /** Accessible name for the card aspect-ratio selector. */
+    formatLabel: 'Card shape',
+    formats: {
+      card: 'Card',
+      story: 'Story',
+      wide: 'Wide',
+    },
+    /** Heading above the list of selectable excerpts from the note. */
+    excerptLabel: 'Excerpt',
+    /** Option representing the text the reader highlighted on the note. */
+    selectedText: 'Selected text',
+    /** Option representing every text block in a short note. */
+    fullNote: 'Full note',
+    /** Toggle to show or hide the note’s title on the card. */
+    includeTitle: 'Include title',
+    /** Toggle to show or hide the sender’s name on the card. */
+    includeFrom: 'Include sender name',
+    /** Export action that downloads a PNG image. */
+    saveImage: 'Save image',
+    saved: 'Saved',
+    /** Export action that copies the PNG image to the clipboard. */
+    copyImage: 'Copy image',
+    copied: 'Copied',
+    /** Export action that opens the device’s native share sheet with the PNG image. */
+    share: 'Share',
+    /** Status announced to screen readers when the image is saved or copied. */
+    savedStatus: 'Snippet image saved.',
+    copiedStatus: 'Snippet image copied to your clipboard.',
+    /** Shown when copying the PNG to the clipboard fails. */
+    copyFailed: 'The image couldn’t be copied right now, so save it instead.',
+    /** Shown when rendering, saving, or sharing the PNG fails. */
+    exportFailed: 'The image couldn’t be created right now, so try again in a moment.',
+    /** Default file name when saving a snippet PNG. */
+    fileName: 'little-note-snippet.png',
+    /** Subtle brand host printed in the snippet card’s colophon. */
+    watermarkHost: 'sendlittlenotes.com',
+  },
+
   legacy: {
     banner:
       'This note comes from an older version of Little Notes, so it can only be read here.',

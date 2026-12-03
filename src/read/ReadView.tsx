@@ -184,6 +184,7 @@ export default function ReadView({ remoteId }: ReadViewProps) {
         snapshot={snapshot}
         resolveAsset={resolveAsset}
         open={state.status === 'open'}
+        allowSnippetShare={state.status === 'open' && state.visibility === 'link'}
         onOpen={() => dispatch({ type: 'opened' })}
         lock={
           state.status === 'sealed' ? (

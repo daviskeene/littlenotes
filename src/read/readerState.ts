@@ -1,5 +1,5 @@
 import type { EncryptionParams } from '../core/e2ee';
-import type { LetterSnapshot } from '../core/model';
+import type { LetterSnapshot, Visibility } from '../core/model';
 import type { ErrorCode, FetchedLetter } from '../core/remote';
 import type { ThemeId } from '../theme/ids';
 
@@ -22,6 +22,8 @@ export type ReaderState =
     }
   | {
       status: 'open';
+      /** Whether this note was opened directly by its link or unlocked with a passcode. */
+      visibility: Visibility;
       snapshot: LetterSnapshot;
       accessToken?: string;
       encKey?: CryptoKey;
@@ -91,7 +93,7 @@ export function readerReducer(state: ReaderState, event: ReaderEvent): ReaderSta
       return state.status === 'failed' ? { status: 'loading' } : state;
 
     case 'opened':
-      return state.status === 'closed' ? { status: 'open', snapshot: state.snapshot } : state;
+      return state.status === 'closed' ? { status: 'open', visibility: 'link', snapshot: state.snapshot } : state;
 
     case 'passcodeSubmitted':
       if (state.status !== 'sealed' || state.attempt.kind === 'checking') return state;
@@ -102,6 +104,7 @@ export function readerReducer(state: ReaderState, event: ReaderEvent): ReaderSta
       if (state.status !== 'sealed') return state;
       return {
         status: 'open',
+        visibility: 'passcode',
         snapshot: event.snapshot,
         accessToken: event.accessToken,
         ...(event.encKey ? { encKey: event.encKey } : {}),
