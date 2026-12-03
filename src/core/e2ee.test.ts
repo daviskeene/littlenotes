@@ -31,6 +31,7 @@ const sampleSnapshot: LetterSnapshot = {
   sentAt: 1_700_000_000_000,
   soundtrack: null,
   theme: 'plain',
+  opening: 'bloom',
 };
 
 describe('e2ee', () => {

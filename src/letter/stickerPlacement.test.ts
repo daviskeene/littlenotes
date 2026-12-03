@@ -1,4 +1,6 @@
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { copy } from '../copy';
 import { FREE_IMAGE_LIMITS, STICKER_IDS, STICKER_LIMITS } from '../core/model';
 import {
   cleanStickerAttrs,
@@ -12,7 +14,7 @@ import {
   stickerSpot,
   type StickerSpotInput,
 } from './stickerPlacement';
-import { STICKERS } from './stickers';
+import { STICKERS, StickerArt } from './stickers';
 
 describe('reading sticker attributes', () => {
   it('drops a sticker that is not in the built-in set', () => {
@@ -36,12 +38,34 @@ describe('reading sticker attributes', () => {
 });
 
 describe('the sticker set', () => {
-  it('draws every sticker id exactly once, at a size and turn the editor accepts', () => {
+  it('draws every sticker id exactly once, with a name, valid box, tone, size and turn', () => {
     expect(STICKERS.map((def) => def.id).sort()).toEqual([...STICKER_IDS].sort());
+    expect(Object.keys(copy.stickers.names).sort()).toEqual([...STICKER_IDS].sort());
     for (const def of STICKERS) {
-      expect(def.width).toBeGreaterThanOrEqual(STICKER_LIMITS.width.min);
-      expect(def.width).toBeLessThanOrEqual(STICKER_LIMITS.width.max);
-      expect(Math.abs(def.rotate)).toBeLessThanOrEqual(FREE_IMAGE_LIMITS.rotate);
+      expect(copy.stickers.names[def.id].trim().length, def.id).toBeGreaterThan(0);
+      expect(def.box[0], def.id).toBeGreaterThan(0);
+      expect(def.box[1], def.id).toBeGreaterThan(0);
+      if (def.kind === 'mark') expect(['title', 'accent'], def.id).toContain(def.tone);
+      else expect(def.tone, def.id).toBeUndefined();
+      expect(def.width, def.id).toBeGreaterThanOrEqual(STICKER_LIMITS.width.min);
+      expect(def.width, def.id).toBeLessThanOrEqual(STICKER_LIMITS.width.max);
+      expect(Math.abs(def.rotate), def.id).toBeLessThanOrEqual(FREE_IMAGE_LIMITS.rotate);
+    }
+  });
+
+  it('prefixes every internal SVG def id with uid so copies on the same page never collide', () => {
+    for (const def of STICKERS) {
+      const uid = `u-${def.id}`;
+      const markup = renderToStaticMarkup(StickerArt({ id: def.id, uid }));
+      expect(markup, def.id).toContain('<svg');
+      const ids = [...markup.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
+      for (const id of ids) {
+        expect(id.startsWith(`${uid}-`), `${def.id}: ${id}`).toBe(true);
+      }
+      const refs = [...markup.matchAll(/url\(#([^)]+)\)/g)].map((match) => match[1]);
+      for (const ref of refs) {
+        expect(ids, `${def.id}: dangling ref #${ref}`).toContain(ref);
+      }
     }
   });
 });

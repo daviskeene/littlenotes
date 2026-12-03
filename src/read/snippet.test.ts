@@ -43,6 +43,7 @@ const sampleSnapshot: LetterSnapshot = {
   sentAt: 1700000000000,
   soundtrack: null,
   theme: 'riso',
+  opening: 'bloom',
 };
 
 /** Deterministic monospace-like measurer for Node tests (each character is ~0.58 * fontSize). */

@@ -3,7 +3,9 @@ export const copy = {
     appTitle: 'Little Notes',
     letterTitle: 'A note · Little Notes',
     letterTitleFrom: (sender: string) => `A note from ${sender} · Little Notes`,
-    description: 'Custom notes for any occasion.',
+    tagline: 'Custom notes for any occasion.',
+    description:
+      'Write custom notes with themes, photos, stickers, and songs, then send them as a private link—no account needed.',
   },
 
   library: {
@@ -159,6 +161,12 @@ export const copy = {
     sentHeading: 'Sent',
     /** Accessible name for the choice of who can open the note. */
     visibilityLabel: 'Who can open this note',
+    /** Label for the choice of opening animation in the send dialog. */
+    openingLabel: 'Opening animation',
+    /** Button that replays the selected opening animation on the thumbnail. */
+    previewOpening: 'Preview',
+    /** Accessible name for the preview button when replaying a named opening animation. */
+    previewOpeningLabel: (name: string) => `Preview ${name} opening`,
     openOptionLabel: 'Anyone with the link',
     passcodeOptionLabel: 'Passcode',
     passcodeOptionDescription: 'Encrypted in your browser before sending. Readers need a passcode you share separately.',
@@ -369,7 +377,22 @@ export const copy = {
     blush: 'Blush',
     grove: 'Grove',
     liner: 'Liner',
+    sunroom: 'Sunroom',
+    cobalt: 'Cobalt',
+    matcha: 'Matcha',
     afterhours: 'Afterhours',
+    velvet: 'Velvet',
+    tide: 'Tide',
+  },
+
+  /** Names of the note opening animations, keyed by opening id. */
+  openings: {
+    bloom: 'Bloom',
+    confetti: 'Confetti',
+    sparkles: 'Sparkles',
+    hearts: 'Hearts',
+    unfold: 'Unfold',
+    petals: 'Petals',
   },
 
   dock: {
@@ -427,6 +450,14 @@ export const copy = {
       goldStar: 'Gold star',
       heart: 'Heart',
       daisy: 'Daisy',
+      sun: 'Sunshine',
+      moon: 'Crescent moon',
+      cake: 'Birthday cake',
+      ribbon: 'Ribbon bow',
+      clover: 'Four-leaf clover',
+      coffee: 'Coffee mug',
+      cassette: 'Cassette tape',
+      envelope: 'Love letter',
       postmark: 'Postmark',
       underline: 'Underline',
       arrow: 'Arrow',
@@ -434,6 +465,10 @@ export const copy = {
       burst: 'Burst',
       exclaim: 'Exclamation marks',
       xo: 'XO',
+      sparkles: 'Sparkles',
+      squiggle: 'Squiggle',
+      hearts: 'Floating hearts',
+      smiley: 'Smiley face',
     },
   },
 
@@ -492,6 +527,9 @@ export const copy = {
   about: {
     /** Browser tab title for the About page. */
     title: 'About · Little Notes',
+    /** Search and link description for the About page. */
+    description:
+      'How Little Notes works: local-first drafts, private links, end-to-end encrypted passcodes, songs, backups, and taking a note down.',
     heading: 'About Little Notes',
     intro:
       'Little Notes is a tiny web app for making custom notes to send to people. You can customize the note’s theme, add photos, stickers, or music to make it yours, then send it as a link.',

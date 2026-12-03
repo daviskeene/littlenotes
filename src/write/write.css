@@ -97,8 +97,9 @@
   gap: 12px;
   justify-content: safe center;
   overflow-x: auto;
-  margin: -4px -16px;
-  padding: 4px 16px;
+  overscroll-behavior-x: contain;
+  margin: -6px -16px;
+  padding: 6px 16px;
   scroll-snap-type: x proximity;
   scroll-padding-inline: 16px;
   scrollbar-width: none;
@@ -254,19 +255,87 @@
   text-wrap: pretty;
 }
 
-/* Stickers: the set on a grid of equal cells, each drawing centred and held to the cell. */
+/*
+ * Stickers: the set on a grid of square cells, scrolling vertically when the
+ * set exceeds the tray's height. The tray is three and a half rows tall, read
+ * from the tray's width, so half of the next row always shows above the edge.
+ */
+.write-tray[data-tray='sticker'] {
+  container-type: inline-size;
+}
+
 .tray-stickers {
+  --sticker-cols: 8;
+  --sticker-gap: 4px;
+  --sticker-cell: calc((100cqi - (var(--sticker-cols) - 1) * var(--sticker-gap)) / var(--sticker-cols));
+  --sticker-fade: 28px;
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(var(--sticker-cols), minmax(0, 1fr));
+  gap: var(--sticker-gap);
+  max-height: min(calc(4px + 3.5 * var(--sticker-cell) + 3 * var(--sticker-gap)), 40dvh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  margin: -4px -16px;
+  padding: 4px 16px;
+  scroll-padding-block: var(--sticker-fade);
+  scrollbar-width: thin;
+}
+
+/*
+ * Each edge of the tray fades out while there are stickers past it, driven by
+ * the scroll position: the bottom while there is more below, the top once
+ * scrolled. A set that fits has no scroll range, so it shows no fade.
+ */
+@property --sticker-fade-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --sticker-fade-bottom {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes tray-stickers-fade {
+  0% {
+    --sticker-fade-top: 0px;
+    --sticker-fade-bottom: var(--sticker-fade);
+  }
+  10% {
+    --sticker-fade-top: var(--sticker-fade);
+  }
+  90% {
+    --sticker-fade-bottom: var(--sticker-fade);
+  }
+  100% {
+    --sticker-fade-top: var(--sticker-fade);
+    --sticker-fade-bottom: 0px;
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  .tray-stickers {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 var(--sticker-fade-top),
+      #000 calc(100% - var(--sticker-fade-bottom)),
+      transparent
+    );
+    animation: tray-stickers-fade linear both;
+    animation-timeline: scroll(self);
+  }
 }
 
 .tray-sticker {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   aspect-ratio: 1;
   min-width: 0;
-  padding: 12px;
+  padding: 10px;
   border: 0;
   border-radius: calc(var(--ui-radius-2xl) - 16px);
   background: transparent;
@@ -375,11 +444,12 @@
   }
 
   .tray-stickers {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    --sticker-cols: 5;
+    max-height: min(calc(4px + 3.5 * var(--sticker-cell) + 3 * var(--sticker-gap)), 36dvh);
   }
 
   .tray-sticker {
-    padding: 10px;
+    padding: 9px;
   }
 
   .tray-photo {
