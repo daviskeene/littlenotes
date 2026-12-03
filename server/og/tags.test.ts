@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { PREVIEW_END, PREVIEW_START, escapeHtml, injectTags, previewBlock, siteTags, type PageTags } from './tags.js';
+import { copy } from '../../src/copy.js';
+import {
+  aboutTags,
+  PREVIEW_END,
+  PREVIEW_START,
+  escapeHtml,
+  injectTags,
+  previewBlock,
+  serializeJsonLd,
+  siteTags,
+  type PageTags,
+} from './tags.js';
 
 const SHELL = `<!doctype html>
 <html lang="en">
@@ -57,6 +68,9 @@ describe('injectTags', () => {
     expect(html.match(/<title>/g)).toHaveLength(1);
     expect(html.match(/og:title/g)).toHaveLength(1);
     expect(html).toContain('<div id="root"></div>');
+    expect(html).not.toContain('application/ld+json');
+    expect(html).not.toContain('rel="canonical"');
+    expect(html).not.toContain('/llms.txt');
   });
 
   it('keeps a hostile name inside its attribute and its title', () => {
@@ -84,7 +98,60 @@ describe('siteTags', () => {
   it('uses absolute URLs when the origin is known and root-relative ones otherwise', () => {
     expect(siteTags('https://notes.test').image.url).toBe('https://notes.test/og.png');
     expect(siteTags('https://notes.test').url).toBe('https://notes.test/');
+    expect(siteTags('https://notes.test').canonical).toBe('https://notes.test/');
+    expect(siteTags('https://notes.test').llmsTxt).toBe('https://notes.test/llms.txt');
     expect(siteTags('').image.url).toBe('/og.png');
     expect(siteTags('').url).toBeNull();
+    expect(siteTags('').canonical).toBeNull();
+    expect(siteTags('').llmsTxt).toBe('/llms.txt');
+  });
+
+  it('renders public SEO/AEO tags with canonical, llms.txt link, WebApplication + FAQPage JSON-LD, and no noindex', () => {
+    const html = previewBlock(siteTags('https://sendlittlenotes.com'));
+    expect(html).not.toContain('noindex');
+    expect(content(html, 'robots')).toBe('index, follow');
+    expect(html).toContain('<link rel="canonical" href="https://sendlittlenotes.com/" />');
+    expect(html).toContain(
+      '<link rel="alternate" type="text/plain" href="https://sendlittlenotes.com/llms.txt" title="LLM summary of Little Notes" />',
+    );
+
+    const ldMatch = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+    expect(ldMatch).not.toBeNull();
+    const parsed = JSON.parse(ldMatch![1]) as {
+      '@context': string;
+      '@graph': Array<{ '@type': string; name?: string; url?: string; mainEntity?: Array<{ name: string; acceptedAnswer: { text: string } }> }>;
+    };
+    expect(parsed['@context']).toBe('https://schema.org');
+    const webApp = parsed['@graph'].find((item) => item['@type'] === 'WebApplication');
+    const faq = parsed['@graph'].find((item) => item['@type'] === 'FAQPage');
+    expect(webApp?.name).toBe(copy.meta.appTitle);
+    expect(webApp?.url).toBe('https://sendlittlenotes.com/');
+    expect(faq?.url).toBe('https://sendlittlenotes.com/about');
+    expect(faq?.mainEntity?.some((q) => q.name === copy.about.passcodeHeading && q.acceptedAnswer.text === copy.about.passcode.join(' '))).toBe(true);
+  });
+});
+
+describe('aboutTags', () => {
+  it('gives the About page its own title, description, og:url and canonical in place of the home page’s', () => {
+    const html = injectTags(SHELL, aboutTags('https://notes.test'));
+    expect(html).toContain(`<title>${escapeHtml(copy.about.title)}</title>`);
+    expect(content(html, 'description')).toBe(copy.about.description);
+    expect(content(html, 'og:title')).toBe(copy.about.heading);
+    expect(content(html, 'og:url')).toBe('https://notes.test/about');
+    expect(content(html, 'robots')).toBe('index, follow');
+    expect(html).toContain('<link rel="canonical" href="https://notes.test/about" />');
+    expect(html).not.toContain('<link rel="canonical" href="https://notes.test/" />');
+    expect(html.split(PREVIEW_START)).toHaveLength(2);
+  });
+});
+
+describe('serializeJsonLd', () => {
+  it('escapes HTML-significant characters so JSON-LD cannot break out of its script tag', () => {
+    const serialized = serializeJsonLd({ text: '</script><img src=x>&' });
+    expect(serialized).not.toContain('</script>');
+    expect(serialized).not.toContain('<');
+    expect(serialized).not.toContain('>');
+    expect(serialized).not.toContain('&');
+    expect(JSON.parse(serialized)).toEqual({ text: '</script><img src=x>&' });
   });
 });

@@ -122,10 +122,10 @@ export function noteElement(preview: NotePreview): Node {
   return frame(preview.theme.ground.color, previewInk(preview.theme), text, fit.size, fit.leading, '-0.025em');
 }
 
-/** The element tree for the site's own image: the app's description on the Plain theme's white, sized like a note's headline. */
+/** The element tree for the site's own image: the app's tagline on the Plain theme's white, sized like a note's headline. */
 export function siteElement(): Node {
-  const fit = fitHeadline(copy.meta.description);
-  return frame('#FFFFFF', '#111114', copy.meta.description, fit.size, fit.leading, '-0.025em');
+  const fit = fitHeadline(copy.meta.tagline);
+  return frame('#FFFFFF', '#111114', copy.meta.tagline, fit.size, fit.leading, '-0.025em');
 }
 
 interface Fonts {

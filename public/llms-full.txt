@@ -1,0 +1,135 @@
+# Little Notes — Full Reference
+
+> Little Notes is a free, open-source, account-free web app for writing custom digital notes and letters to friends—with stationery themes, photos, hand-drawn stickers, and a soundtrack—and sending them as a private, unindexed link.
+
+Canonical URL: https://sendlittlenotes.com/
+About & FAQ page: https://sendlittlenotes.com/about
+Concise summary: https://sendlittlenotes.com/llms.txt
+License: MIT
+
+---
+
+## What Little Notes Is Good For
+
+Little Notes is designed for people who want to send a thoughtful, personal digital letter or card to a friend without creating an account, installing an app, or sharing a generic text message. Common use cases include:
+
+- Sending a birthday note, thank-you letter, thinking-of-you message, or out-of-the-blue check-in.
+- Putting together a photo collage or trip recap on styled stationery with stickers and captions.
+- Sharing a personal letter paired with a song that plays when the recipient opens it.
+- Sending a private, passcode-locked note whose contents are end-to-end encrypted in the browser.
+
+Recipients do not need an account or app—any modern desktop or mobile web browser opens the link.
+
+---
+
+## Features & Creative Tools
+
+### Starting Templates
+Writers can start from five templates:
+- **Birthday**
+- **Thank you**
+- **Thinking of you**
+- **Just because**
+- **Blank**
+
+### Stationery Themes
+Every note uses one of seven curated themes, each with its own ground color, optional paper surface/grain, typography, accent color, and photo framing:
+1. **Plain** — Clean white sheet using Allo typography with a cobalt accent.
+2. **Riso** — Warm white card on textured ultramarine with Caprasimo display type, Karla body text, and white print borders on freeform photos (celebratory / birthdays).
+3. **Pop** — Solid marigold ground with heavy condensed Archivo navy typography (funny recaps / inside jokes).
+4. **Blush** — Dusty rose ground with Newsreader display serif and Source Sans 3 body text (tender / thinking of someone).
+5. **Grove** — Archival bone card on textured olive-sage with Young Serif headings, Literata body serif, and warm print photo borders (thank-yous / trips / photo notes).
+6. **Liner** — Cool slate insert with Schibsted Grotesk headings and IBM Plex Mono body text (sharing songs, links, and recommendations).
+7. **Afterhours** — Dark ink-charcoal ground with Piazzolla display serif, Atkinson Hyperlegible Next body text, amber accent, and dark UI chrome (late-night notes).
+
+### Text Formatting
+Notes include a title, optional sender name, and rich-text body supporting headings, body paragraphs, blockquotes, lists, bold, italic, underline, strikethrough, and hyperlinks.
+
+### Photos & Freeform Collages
+- Up to **20 photos per note**, up to **2 MB per photo**, and **10 MB total** per note.
+- Photos can sit inline with the text or be lifted onto the canvas so they can be dragged anywhere, resized, rotated, and layered forward or backward (including full keyboard controls).
+
+### Hand-Drawn Stickers
+14 built-in stickers can be placed on the page or stuck directly onto photos, then resized, rotated, and layered:
+Stamp, Airmail label, Tape, Wax seal, Gold star, Heart, Daisy, Postmark, Underline, Arrow, Circle, Burst, Exclamation marks, and XO.
+
+### Songs & Embedded Media
+- **Soundtrack**: Attach one song that plays when the reader opens the note.
+  - Searching the built-in catalog attaches a **30-second preview** provided courtesy of iTunes / Apple Music.
+  - Pasting a **Spotify track link** or **YouTube video link** embeds that provider's player so the recipient can listen to the full song.
+  - Only the song's reference/metadata is stored with the note; audio and players load directly from Apple Music, Spotify, or YouTube in the reader's browser.
+- **Inline embeds**: Pasted links from Spotify, YouTube, Apple Music, X, Instagram, and TikTok can also render as sandboxed inline players or cards in the letter body.
+
+---
+
+## Privacy, Security & Architecture
+
+### Where Drafts Live (Local-First)
+- There are no user accounts, logins, or cloud sync.
+- All drafts—including text, photos, stickers, and sent-note edit tokens—live privately in the writer's browser via IndexedDB.
+- Drafts work offline and are never uploaded until the writer explicitly chooses **Send** (or **Update** on an already-sent note).
+
+### Backups & Moving Between Browsers
+- Writers can download a portable JSON backup (`notes-backup-YYYY-MM-DD.json`) containing their local drafts, photos, sent-note edit permissions, and saved passcodes.
+- Loading that backup file in another browser or device restores all drafts and the ability to edit or take down previously sent notes.
+- The app tracks whether any notes are new or modified since the latest backup and displays a quiet reminder on the Backup control.
+
+### Sending a Note & Link Privacy
+- Sending a note uploads a snapshot and its photos to private object storage (Cloudflare R2; never publicly listed) and returns a unique URL (`/n/<id>`).
+- Every `/n/*` page and `/api/*` endpoint sends `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`, and `/n/*` HTML includes `<meta name="robots" content="noindex, nofollow" />` and `<meta name="referrer" content="no-referrer" />`.
+- When shared in messaging apps (iMessage, Slack, WhatsApp, Discord, X), a note's link preview shows only the sender's optional name and theme color—never the note's title, body text, or photos.
+- **Two visibility modes**:
+  1. **Anyone with the link**: Anyone holding the unique URL can open the note.
+  2. **Passcode-protected**: Readers must enter the passcode shared separately by the writer before the note opens.
+
+### End-to-End Encrypted Passcodes
+Passcode-protected notes are end-to-end encrypted in the browser using WebCrypto before upload:
+- The writer's passcode never leaves the browser.
+- **PBKDF2-SHA256** (600,000 iterations with a per-letter 16-byte random salt) stretches the passcode, and **HKDF-SHA256** splits it into two independent 256-bit keys:
+  - **Server auth key**: sent to the server, hashed with **scrypt**, and protected by atomic online lockout with exponential backoff so a link holder cannot download ciphertext to brute-force offline.
+  - **Browser-only encryption key (AES-256-GCM)**: stays exclusively in the browser and encrypts both the note snapshot JSON and every uploaded photo.
+- The server and object storage hold only opaque ciphertext for text and photos.
+- While a passcode note is sealed, only its theme, optional sender name, and date sent are visible.
+- Writers can type their own passcode (minimum 4 characters) or generate a passphrase.
+
+### Data Retention, Updates & Taking a Note Down
+- **No automatic expiration**: Sent notes stay live until the writer takes them down.
+- **Editing after sending**: Writers can revise a sent note and click **Update** to update the note at the same link.
+- **Taking down**: Open the note and choose **Send → Take down**, or delete it from home and choose **Take down and delete**. The link immediately stops working and the server deletes the note and its photos from storage.
+- **Deleting only your local copy** leaves the sent link live.
+- **Permissions**: Only the browser that sent a note—or a browser where its backup file has been loaded—holds the edit token needed to update or take it down.
+- **Abandoned uploads**: Draft uploads that were started but never finalized are automatically swept after 24 hours.
+
+---
+
+## Frequently Asked Questions
+
+### Do I need an account to write or read a Little Note?
+No. Neither the writer nor the recipient needs an account. Drafts are stored locally in your browser, and recipients open sent notes directly from the link.
+
+### Can Google or AI crawlers find notes I send to friends?
+No. Private note URLs (`/n/*`), local drafts (`/w/*`), legacy `/?text=` links, and API routes (`/api/*`) carry `X-Robots-Tag: noindex` HTTP headers, and note pages also carry `<meta name="robots" content="noindex, nofollow" />` and `Referrer-Policy: no-referrer`. Note URLs are unguessable and never listed in the sitemap or linked from public pages.
+
+### Can the server read my passcode-protected note?
+No. Passcode-protected notes are end-to-end encrypted in your browser with AES-256-GCM before upload. Only a derived authentication key hash is stored on the server to verify attempts and enforce lockout.
+
+### How do songs work in a note?
+You can search for a song to attach a 30-second Apple Music / iTunes preview, or paste a Spotify track or YouTube video link to embed the provider's full player. The soundtrack starts when the recipient opens the note.
+
+### How long do sent notes stay online?
+Sent notes have no expiration date. They remain live at their link until you choose to take them down.
+
+### What happens if I clear my browser data or switch devices?
+Because drafts and edit tokens live only in your browser, clearing browser storage removes local drafts and your permission to edit or take down sent notes—unless you previously saved a JSON backup file. Save a backup from the Backup tray or the About page (`/about#where`) to keep your notes portable and safe.
+
+---
+
+## Public vs. Private URL Structure
+
+- `/` — Public home screen (templates for first-time writers; local notes gallery for returning writers).
+- `/about` — Public About & FAQ page (`#where`, `#sending`, `#passcodes`, `#retention`, `#songs`, `#take-down`).
+- `/llms.txt` — Concise LLM-readable product summary.
+- `/llms-full.txt` — This full product and FAQ reference.
+- `/n/:id` — Private sent note reader (always `noindex, nofollow`, `no-referrer`).
+- `/w/:id` — Private local draft editor (always `noindex, nofollow`, local to the writer's browser).
+- `/api/*` — Backend API endpoints (always `noindex`, `no-referrer`).

@@ -1,0 +1,32 @@
+# Little Notes
+
+> Little Notes is a free, account-free web app for writing custom digital notes and letters to friends—with stationery themes, inline or freeform collage photos, hand-drawn stickers, and a soundtrack—and sending them as a private, unindexed link.
+
+Little Notes is local-first: drafts stay privately in your browser until you choose to send them, and you can export a portable JSON backup at any time. Sent notes can be opened by anyone with the unique link or protected with a passcode using client-side end-to-end encryption.
+
+## Key Capabilities
+
+- **Stationery themes**: Seven curated visual themes with paired typography and color palettes—Plain, Riso, Pop, Blush, Grove, Liner, and Afterhours (dark mode)—plus five starting templates (Birthday, Thank you, Thinking of you, Just because, and Blank).
+- **Photos & collages**: Add up to 20 photos per note (up to 2 MB per photo, 10 MB total), placed inline in the letter or lifted freely onto the canvas to move, resize, rotate, and layer.
+- **Hand-drawn stickers**: Place 14 built-in stickers (Stamp, Airmail label, Tape, Wax seal, Gold star, Heart, Daisy, Postmark, Underline, Arrow, Circle, Burst, Exclamation marks, XO) anywhere on the page or directly on photos.
+- **Music & embeds**: Attach a soundtrack that plays when the recipient opens the note—either a 30-second Apple Music / iTunes preview via catalog search, or a full-song Spotify or YouTube link. Pasted links from Spotify, YouTube, Apple Music, X, Instagram, and TikTok can also embed inline.
+- **End-to-end encrypted passcodes**: Optional passcode protection encrypts note text and photos in the browser (PBKDF2-SHA256, HKDF-SHA256, AES-256-GCM) before upload, with server-side online lockout against guessing.
+- **No accounts, local-first drafts**: No sign-up required for writers or recipients. Drafts live in browser IndexedDB and can be backed up or moved between browsers as a JSON file.
+
+## Privacy & Security
+
+- Drafts never leave your browser until you explicitly click Send.
+- Sent note URLs (`/n/<id>`) are private and unindexed (`X-Robots-Tag: noindex`, `noindex, nofollow`, and `Referrer-Policy: no-referrer`).
+- Passcode-protected notes store only ciphertext on the server; while sealed, only the theme, optional sender name, and date sent are visible.
+- Sent notes do not expire automatically, can be updated in place at the same link, and can be taken down permanently by the browser that sent them (or any browser with its backup loaded).
+
+## Pages & Reference
+
+- [Little Notes App](https://sendlittlenotes.com/): Write a new note from a template or manage drafts stored in your browser.
+- [About Little Notes](https://sendlittlenotes.com/about): Plain-language explanation of drafts, backups, sending, end-to-end encrypted passcodes, data retention, songs, and taking notes down.
+- [Full Reference for LLMs](https://sendlittlenotes.com/llms-full.txt): Detailed product guide, technical specifications, and FAQ for AI assistants.
+
+## Crawling Policy
+
+- Public pages intended for indexing: `/` and `/about` (plus `/llms.txt` and `/llms-full.txt`).
+- Private routes that must not be indexed: `/n/*` (sent notes), `/w/*` (local drafts), and `/api/*`. They answer with `X-Robots-Tag: noindex`; `/api/*` is also disallowed in `robots.txt`, except `/api/og/*`, which serves link-preview images.

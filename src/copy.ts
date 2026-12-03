@@ -3,7 +3,9 @@ export const copy = {
     appTitle: 'Little Notes',
     letterTitle: 'A note · Little Notes',
     letterTitleFrom: (sender: string) => `A note from ${sender} · Little Notes`,
-    description: 'Custom notes for any occasion.',
+    tagline: 'Custom notes for any occasion.',
+    description:
+      'Write custom notes with themes, photos, stickers, and songs, then send them as a private link—no account needed.',
   },
 
   library: {
@@ -445,6 +447,9 @@ export const copy = {
   about: {
     /** Browser tab title for the About page. */
     title: 'About · Little Notes',
+    /** Search and link description for the About page. */
+    description:
+      'How Little Notes works: local-first drafts, private links, end-to-end encrypted passcodes, songs, backups, and taking a note down.',
     heading: 'About Little Notes',
     intro:
       'Little Notes is a tiny web app for making custom notes to send to people. You can customize the note’s theme, add photos, stickers, or music to make it yours, then send it as a link.',

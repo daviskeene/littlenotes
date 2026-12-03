@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#FFFFFF" />
     <meta name="referrer" content="no-referrer" />
-    <meta name="robots" content="noindex" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -13,6 +12,14 @@
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main style="max-width: 38rem; margin: 4rem auto; padding: 0 1.5rem; font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; color: #1e1e22;">
+        <h1>Little Notes</h1>
+        <p>Little Notes is a web app for writing custom digital notes to friends and sending them as a private link—no account needed. Choose a stationery theme, add inline or freeform photos, place hand-drawn stickers, attach an Apple Music preview or a Spotify or YouTube song, and optionally protect your note with an end-to-end encrypted passcode.</p>
+        <p>Drafts stay privately in your browser until you choose to send them, and can be exported as a JSON backup at any time.</p>
+        <p>JavaScript is required to write or open a note. Learn more on the <a href="/about">About page</a> or read the <a href="/llms.txt">plain-text summary (llms.txt)</a>.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
