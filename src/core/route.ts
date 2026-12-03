@@ -53,6 +53,11 @@ export function writePath(id: string): string {
   return `/w/${encodeURIComponent(id)}`;
 }
 
+/** The path that opens the sent note `remoteId`. */
+export function notePath(remoteId: string): string {
+  return `/n/${encodeURIComponent(remoteId)}`;
+}
+
 /**
  * Runs a route change. `commit` updates the URL and re-renders; a transition
  * may call it inside an animation (such as a view transition) but must call

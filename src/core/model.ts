@@ -56,6 +56,27 @@ export interface SentRecord {
   kdfIterations?: number;
 }
 
+/** Reference to the sent note that this note is replying to. */
+export interface ReplyRef {
+  /** Remote id of the note being replied to (`/n/:remoteId`). */
+  remoteId: string;
+  /** Optional sender name of the note being replied to, '' when none. */
+  from: string;
+  /** Optional title of the note being replied to, '' when none or omitted for privacy. */
+  title: string;
+  /** Theme id of the note being replied to, for visual continuity (e.g. swatch accent). */
+  theme: ThemeId;
+}
+
+/** The fields of a `ReplyRef`, which a stored one must have exactly on the server. */
+export const REPLY_REF_KEYS = ['remoteId', 'from', 'title', 'theme'] as const;
+
+/** Length bounds for `ReplyRef` text fields, shared by the client and the server's validator. */
+export const REPLY_LIMITS = {
+  from: 200,
+  title: 300,
+} as const;
+
 export interface Letter {
   /** Schema version, bumped only with a migration for stored drafts and backups. */
   version: 1;
@@ -86,6 +107,8 @@ export interface Letter {
    * Local to the writer and never uploaded; a letter stored without one reads as `blank`.
    */
   template?: TemplateId;
+  /** Optional reference to the note this draft is replying to. */
+  replyTo?: ReplyRef | null;
 }
 
 /** The starting points a writer can begin a letter from; the keys of `copy.templates`. */
@@ -115,6 +138,8 @@ export interface LetterSnapshot {
   theme: ThemeId;
   /** The opening animation played when the reader opens the letter. */
   opening: OpeningId;
+  /** Optional reference to the note this note is replying to. */
+  replyTo?: ReplyRef | null;
 }
 
 /**
@@ -375,6 +400,7 @@ export function newLetter(now: number = Date.now()): Letter {
 
 /** The part of a letter that is uploaded, stamped with the time of this send. */
 export function toSnapshot(letter: Letter, sentAt: number): LetterSnapshot {
+  const replyTo = letter.replyTo ? { ...letter.replyTo } : null;
   return {
     version: 1,
     title: letter.title,
@@ -385,6 +411,7 @@ export function toSnapshot(letter: Letter, sentAt: number): LetterSnapshot {
     soundtrack: letter.soundtrack ? { ...letter.soundtrack } : null,
     theme: letter.theme,
     opening: letter.opening,
+    ...(replyTo ? { replyTo } : {}),
   };
 }
 
@@ -396,10 +423,16 @@ export function isAllowedImageType(value: unknown): value is (typeof ALLOWED_IMA
 }
 
 const HASH_PATTERN = /^[0-9a-f]{64}$/;
+const REMOTE_ID_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 
 /** True for a lowercase hex SHA-256 digest, the only form an asset hash may take. */
 export function isAssetHash(value: unknown): value is string {
   return typeof value === 'string' && HASH_PATTERN.test(value);
+}
+
+/** True for a remote letter id (128-bit base64url without padding, matching `LETTER_ID_PATTERN`). */
+export function isRemoteId(value: unknown): value is string {
+  return typeof value === 'string' && REMOTE_ID_PATTERN.test(value);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -527,6 +560,25 @@ function parseSentRecord(value: unknown): SentRecord | null {
 }
 
 /**
+ * Reads a stored reply reference, copying only its known fields and clamping
+ * text lengths. Missing or malformed values become null, so a note never fails
+ * to load over its reply link; strict validation before storing happens in
+ * `findReplyToProblem` on the server.
+ */
+export function parseReplyRef(value: unknown): ReplyRef | null {
+  if (!isRecord(value)) return null;
+  const { remoteId, from, title, theme } = value;
+  if (!isRemoteId(remoteId)) return null;
+  if (typeof from !== 'string' || typeof title !== 'string') return null;
+  return {
+    remoteId,
+    from: from.slice(0, REPLY_LIMITS.from),
+    title: title.slice(0, REPLY_LIMITS.title),
+    theme: parseThemeId(theme),
+  };
+}
+
+/**
  * Returns a clean `Letter` copied from `value`, or null when it is not a
  * version 1 letter. Malformed asset entries are dropped rather than failing
  * the whole letter; a malformed `sent` record fails it, because silently
@@ -547,6 +599,7 @@ export function parseLetter(value: unknown): Letter | null {
     sentRecord = parseSentRecord(sent);
     if (!sentRecord) return null;
   }
+  const replyTo = parseReplyRef(value.replyTo);
   return {
     version: 1,
     id,
@@ -561,6 +614,7 @@ export function parseLetter(value: unknown): Letter | null {
     theme: parseThemeId(value.theme),
     opening: parseOpeningId(value.opening),
     template: parseTemplateId(value.template),
+    ...(replyTo ? { replyTo } : {}),
   };
 }
 
@@ -572,6 +626,7 @@ export function parseSnapshot(value: unknown): LetterSnapshot | null {
   if (!isDocument(body) || !isTime(sentAt)) return null;
   const assets = parseAssets(value.assets);
   if (!assets) return null;
+  const replyTo = parseReplyRef(value.replyTo);
   return {
     version: 1,
     title,
@@ -582,5 +637,6 @@ export function parseSnapshot(value: unknown): LetterSnapshot | null {
     soundtrack: parseSoundtrack(value.soundtrack),
     theme: parseThemeId(value.theme),
     opening: parseOpeningId(value.opening),
+    ...(replyTo ? { replyTo } : {}),
   };
 }

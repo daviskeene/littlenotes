@@ -10,6 +10,8 @@ import {
   isStickerId,
   PHOTO_STICKER_KEYS,
   PHOTO_STICKER_LIMITS,
+  REPLY_LIMITS,
+  REPLY_REF_KEYS,
   STICKER_ATTRS,
   STICKER_LIMITS,
   STICKER_NODE,
@@ -18,6 +20,7 @@ import { isAllowedEmbed, isEmbedSoundtrack } from '../src/letter/embeds.js';
 import { isPreviewSong } from '../src/letter/previewSong.js';
 import { isOpeningId } from '../src/read/openingIds.js';
 import { resolveThemeId } from '../src/theme/ids.js';
+import { LETTER_ID_PATTERN } from './crypto.js';
 
 /**
  * Strict validation of a letter body before it is stored, because every
@@ -310,4 +313,34 @@ export function findThemeProblem(raw: unknown): BodyProblem | null {
 export function findOpeningProblem(raw: unknown): BodyProblem | null {
   if (raw === undefined) return null;
   return isOpeningId(raw) ? null : 'The opening animation is not one this server knows.';
+}
+
+/**
+ * Checks the `replyTo` field of a snapshot as it was sent, before parsing
+ * dropped anything: absent or null means this note is not a reply. Otherwise
+ * it must be an object with exactly `remoteId`, `from`, `title` and `theme`,
+ * a valid remote note id, bounded text fields, and a theme this server knows
+ * (retired aliases included, which `parseSnapshot` normalises before storing).
+ */
+export function findReplyToProblem(raw: unknown): BodyProblem | null {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== 'object' || Array.isArray(raw)) return 'The reply reference is not an object.';
+  const keys = Object.keys(raw);
+  if (keys.length !== REPLY_REF_KEYS.length || !REPLY_REF_KEYS.every((name) => keys.includes(name))) {
+    return 'The reply reference must have exactly remoteId, from, title and theme.';
+  }
+  const record = raw as Record<string, unknown>;
+  if (typeof record.remoteId !== 'string' || !LETTER_ID_PATTERN.test(record.remoteId)) {
+    return 'The reply reference does not name a valid note.';
+  }
+  if (typeof record.from !== 'string' || record.from.length > REPLY_LIMITS.from) {
+    return 'The reply sender is invalid.';
+  }
+  if (typeof record.title !== 'string' || record.title.length > REPLY_LIMITS.title) {
+    return 'The reply title is invalid.';
+  }
+  if (resolveThemeId(record.theme) === null) {
+    return 'The reply theme is not one this server knows.';
+  }
+  return null;
 }

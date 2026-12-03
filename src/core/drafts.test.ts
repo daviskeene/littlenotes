@@ -107,6 +107,22 @@ describe('backup', () => {
     expect(await getAsset(asset.hash)).toBeDefined();
   });
 
+  it('preserves replyTo metadata across exportBackup and importBackup', async () => {
+    const replyTo = {
+      remoteId: 'R'.repeat(22),
+      from: 'Ana',
+      title: 'Hello from Rome',
+      theme: 'riso' as const,
+    };
+    const reply = letterAt(2000, { title: 'My reply', replyTo });
+    await putLetter(reply);
+    const backup = await exportBackup();
+
+    await deleteLetter(reply.id);
+    expect(await importBackup(backup)).toBe(1);
+    expect(await getLetter(reply.id)).toEqual(reply);
+  });
+
   it('imports backups saved before opening animations existed and defaults opening to bloom', async () => {
     const { opening: _omit, ...legacy } = letterAt(1000, { title: 'older note' });
     const file = new Blob([

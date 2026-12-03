@@ -400,6 +400,24 @@
   color: var(--note-ink-soft);
 }
 
+/* The reply slip of `ReplySlip`, drawn at thumbnail scale. */
+.mini__reply {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0 0 18px;
+  padding: 6px 12px;
+  overflow: hidden;
+  border-radius: var(--ui-radius-pill);
+  background: var(--note-chip);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-footnote);
+  font-weight: var(--ui-weight-medium);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--note-ink) 70%, transparent);
+}
+
 .mini__embed {
   display: block;
 }

@@ -37,6 +37,10 @@ export interface NoteStageProps {
    * following it would leave the note being written.
    */
   invitation?: 'link' | 'still';
+  /** Called when the reader presses "Reply with a note" at the end of an open note. */
+  onReply?: () => void;
+  /** True while the reply draft is being created, to guard against double presses. */
+  replying?: boolean;
 }
 
 /** Rounds a box's centre to a point, for an opening started from the keyboard. */
@@ -57,8 +61,8 @@ function centreOf(el: Element): Point {
  * The song's provider player is the first child of the open note's column in
  * both states, so React never moves its frame, which would reload it.
  *
- * Every open note ends with one small line of colophon, "Send your own
- * little note", the last two words linking home. The line is the last thing on the page:
+ * Every open note ends with one small line of colophon, "A little note
+ * goes a long way", the words "little note" linking home. The line is the last thing on the page:
  * at the bottom of the window when the note is shorter than the window, and
  * below the note, reached by scrolling to its end, when the note is longer.
  * It never lies over the note's text. A note whose song is an Apple preview
@@ -76,6 +80,8 @@ export function NoteStage({
   onOpen,
   lock,
   invitation = 'link',
+  onReply,
+  replying = false,
 }: NoteStageProps) {
   const fontsReady = useFontsReady(theme);
   const [leaving, setLeaving] = useState(false);
@@ -165,6 +171,7 @@ export function NoteStage({
         {copy.reader.footerName}
       </a>
       {copy.reader.footerAfter}
+      {!preview && copy.reader.footerEnd}
     </span>
   );
   // On the render where the note has just opened, `wasOpen` has not caught up yet, which keeps the
@@ -183,9 +190,24 @@ export function NoteStage({
                 from={snapshot.from}
                 body={snapshot.body}
                 assets={snapshot.assets}
+                replyTo={snapshot.replyTo}
+                replyInteractive={invitation === 'link'}
                 resolveAsset={resolveAsset}
               />
             </article>
+          )}
+          {open && snapshot && onReply && invitation !== 'still' && (
+            <div className="rd-reply">
+              <button
+                type="button"
+                className="rd-reply__btn"
+                disabled={replying}
+                aria-busy={replying || undefined}
+                onClick={onReply}
+              >
+                {copy.reply.action}
+              </button>
+            </div>
           )}
           {open && snapshot && (
             <footer className="rd-colophon">
@@ -216,6 +238,7 @@ export function NoteStage({
               <ClosedNote
                 from={from}
                 sentAt={sentAt}
+                replyTo={snapshot?.replyTo ?? null}
                 photos={snapshot?.assets ?? []}
                 resolveAsset={resolveAsset}
                 action={

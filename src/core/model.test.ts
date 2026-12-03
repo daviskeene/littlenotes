@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { OPENING_IDS } from '../read/openingIds';
-import { TEMPLATE_IDS, newLetter, parseLetter, parseSnapshot, toSnapshot, type Letter } from './model';
+import {
+  REPLY_LIMITS,
+  TEMPLATE_IDS,
+  newLetter,
+  parseLetter,
+  parseReplyRef,
+  parseSnapshot,
+  toSnapshot,
+  type Letter,
+  type ReplyRef,
+} from './model';
 
 const sent = { remoteId: 'r1', editToken: 'tok', sentAt: 5 };
 
@@ -148,5 +158,61 @@ describe('opening', () => {
     expect(parseSnapshot(snapshot)?.opening).toBe('bloom');
     expect(parseLetter({ ...newLetter(), opening: 'fireworks' })?.opening).toBe('bloom');
     expect(parseSnapshot({ ...toSnapshot(newLetter(), 1), opening: 7 })?.opening).toBe('bloom');
+  });
+});
+
+describe('replyTo', () => {
+  const ref: ReplyRef = {
+    remoteId: 'A'.repeat(22),
+    from: 'Ana',
+    title: 'Summer in Lisbon',
+    theme: 'grove',
+  };
+
+  it('is omitted on a fresh letter and travels from a reply letter to its snapshot', () => {
+    expect(newLetter().replyTo).toBeUndefined();
+    expect('replyTo' in toSnapshot(newLetter(), 1)).toBe(false);
+
+    const letter: Letter = { ...newLetter(), replyTo: ref };
+    expect(roundTrip(letter)?.replyTo).toEqual(ref);
+    expect(toSnapshot(letter, 1).replyTo).toEqual(ref);
+    expect(parseSnapshot(toSnapshot(letter, 1))?.replyTo).toEqual(ref);
+  });
+
+  it('reads letters and snapshots stored without replyTo or with null cleanly', () => {
+    expect(parseLetter({ ...newLetter(), replyTo: null })?.replyTo).toBeUndefined();
+    expect(parseSnapshot({ ...toSnapshot(newLetter(), 1), replyTo: null })?.replyTo).toBeUndefined();
+    expect('replyTo' in toSnapshot({ ...newLetter(), replyTo: null }, 1)).toBe(false);
+  });
+
+  it('normalises retired theme aliases, strips extra fields, and clamps oversized strings', () => {
+    const parsed = parseReplyRef({
+      ...ref,
+      theme: 'night',
+      from: 'a'.repeat(REPLY_LIMITS.from + 20),
+      title: 'b'.repeat(REPLY_LIMITS.title + 20),
+      extra: 'ignored',
+    });
+    expect(parsed).toEqual({
+      remoteId: ref.remoteId,
+      from: 'a'.repeat(REPLY_LIMITS.from),
+      title: 'b'.repeat(REPLY_LIMITS.title),
+      theme: 'afterhours',
+    });
+    expect(parseReplyRef({ ...ref, theme: 'unknown' })?.theme).toBe('plain');
+  });
+
+  it('drops a malformed replyTo without failing the letter or snapshot', () => {
+    for (const bad of [
+      'not-an-object',
+      [],
+      { ...ref, remoteId: 'too-short' },
+      { ...ref, remoteId: '../evil-path-123456789' },
+      { ...ref, from: 42 },
+      { ...ref, title: null },
+    ]) {
+      expect(parseLetter({ ...newLetter(), replyTo: bad })?.replyTo).toBeUndefined();
+      expect(parseSnapshot({ ...toSnapshot(newLetter(), 1), replyTo: bad })?.replyTo).toBeUndefined();
+    }
   });
 });

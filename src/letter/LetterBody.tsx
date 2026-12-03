@@ -1,8 +1,9 @@
 import { useEffect, useId, useMemo, useRef } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import type { JSONContent } from '@tiptap/core';
-import type { AssetRef, AssetResolver } from '../core/model';
+import type { AssetRef, AssetResolver, ReplyRef } from '../core/model';
 import { letterContent, letterExtensions, type LetterMedia } from './extensions';
+import { ReplySlip } from './ReplySlip';
 import './letter.css';
 
 /** The read-only rendering of a letter on the sheet, shared by the reader and the send preview. */
@@ -18,9 +19,21 @@ export interface LetterBodyProps {
    * reserved at its true aspect ratio before it loads, so nothing jumps.
    */
   assets?: readonly AssetRef[];
+  /** When this note is a reply, shown above the title with a link back to the original note. */
+  replyTo?: ReplyRef | null;
+  /** False in writer preview so the reply link stays inert. */
+  replyInteractive?: boolean;
 }
 
-export function LetterBody({ title, from, body, resolveAsset, assets }: LetterBodyProps) {
+export function LetterBody({
+  title,
+  from,
+  body,
+  resolveAsset,
+  assets,
+  replyTo,
+  replyInteractive = true,
+}: LetterBodyProps) {
   const resolveRef = useRef(resolveAsset);
   resolveRef.current = resolveAsset;
   const assetsRef = useRef(assets);
@@ -59,6 +72,7 @@ export function LetterBody({ title, from, body, resolveAsset, assets }: LetterBo
   const titleId = useId();
   return (
     <article className="letter" aria-labelledby={title ? titleId : undefined}>
+      {replyTo && <ReplySlip replyTo={replyTo} mode="read" interactive={replyInteractive} />}
       {title && (
         <h1 id={titleId} className="ws-title">
           {title}

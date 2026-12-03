@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { copy } from '../copy';
-import type { AssetRef, AssetResolver } from '../core/model';
+import type { AssetRef, AssetResolver, ReplyRef } from '../core/model';
+import { replyContextLabel } from '../core/reply';
 import { formatSentDate } from './sentDate';
 
 export interface ClosedNoteProps {
@@ -8,6 +9,8 @@ export interface ClosedNoteProps {
   from: string;
   /** When the note was sent, or null to leave the date out. */
   sentAt: number | null;
+  /** Shown quietly below the date for an unlocked reply note; omitted while a passcode note is sealed. */
+  replyTo?: ReplyRef | null;
   /**
    * The note's photos, of which the first few are shown blurred past reading
    * as a hint of what is inside. Empty for a passcode note, whose content is
@@ -46,7 +49,7 @@ const FANS: Record<number, readonly (readonly [number, number])[]> = {
  * the card. Shared by the friend's page, the writer's preview and the send
  * sheet's thumbnail, so all three always match.
  */
-export function ClosedNote({ from, sentAt, photos, resolveAsset, action, still = false }: ClosedNoteProps) {
+export function ClosedNote({ from, sentAt, replyTo, photos, resolveAsset, action, still = false }: ClosedNoteProps) {
   const name = from.trim();
   const tucked = photos.slice(0, HINT_PHOTOS);
   return (
@@ -54,6 +57,9 @@ export function ClosedNote({ from, sentAt, photos, resolveAsset, action, still =
       {tucked.length > 0 && <PhotoHint photos={tucked} resolveAsset={resolveAsset} />}
       <h1 className="rd-card__from">{name ? copy.reader.closedSentBy(name) : copy.reader.closedSentAnonymous}</h1>
       {sentAt !== null && <p className="rd-card__date">{copy.reader.closedSentDate(formatSentDate(sentAt))}</p>}
+      {replyTo && (
+        <p className="rd-card__reply">{replyContextLabel(replyTo, 'read')}</p>
+      )}
       <div className="rd-card__action">{action}</div>
     </div>
   );

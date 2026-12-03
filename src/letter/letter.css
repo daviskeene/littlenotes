@@ -1020,3 +1020,164 @@ html.is-placing-photo * {
 .write-sheet.is-free-drop :is(.prosemirror-dropcursor-block, .prosemirror-dropcursor-inline) {
   display: none;
 }
+
+/* ---------------------------------------------------------- reply context */
+
+/*
+ * Compact context slip above a reply note's title, shared by reader and editor.
+ * It is a small pill of the chrome's shape (`--ui-control-sm` tall, like
+ * `.btn-sm`) filled with the note's own quiet `--note-chip`, so it reads as
+ * something set into the sheet rather than a control floating over it.
+ */
+.reply-slip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: var(--ui-control-sm);
+  margin: 0 0 24px;
+  border-radius: var(--ui-radius-pill);
+  background: var(--note-chip);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-footnote);
+  line-height: 1.35;
+  letter-spacing: var(--ui-track-caption);
+  color: var(--note-ink);
+}
+
+.reply-slip__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 12px;
+  border-radius: var(--ui-radius-pill);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--ui-dur-fast) ease;
+}
+
+.reply-slip--editor .reply-slip__link {
+  padding-right: 8px;
+}
+
+.reply-slip__link[aria-disabled] {
+  cursor: default;
+}
+
+.reply-slip__link:focus-visible {
+  outline: 2px solid var(--note-accent);
+  outline-offset: 2px;
+}
+
+.reply-slip__text {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.reply-slip__label {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--note-ink) 70%, transparent);
+}
+
+.reply-slip__sep {
+  flex: none;
+  white-space: pre;
+  color: color-mix(in srgb, var(--note-ink) 40%, transparent);
+}
+
+.reply-slip__title {
+  flex: 0 10 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--ui-weight-medium);
+  color: var(--note-ink);
+}
+
+.reply-slip__arrow {
+  flex: none;
+  font-size: 13px;
+  color: color-mix(in srgb, var(--note-ink) 48%, transparent);
+  transition:
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-fast) var(--ui-ease-out);
+}
+
+.reply-slip__remove {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: color-mix(in srgb, var(--note-ink) 52%, transparent);
+  font-size: 13px;
+  transition:
+    background-color var(--ui-dur-fast) ease,
+    color var(--ui-dur-fast) ease,
+    transform var(--ui-dur-press) var(--ui-ease-out);
+}
+
+.reply-slip__remove:active {
+  transform: scale(var(--ui-press-scale));
+}
+
+.reply-slip__remove:focus-visible {
+  outline: 2px solid var(--note-accent);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .reply-slip__link:hover:not([aria-disabled]) {
+    background: color-mix(in srgb, var(--note-ink) 6%, transparent);
+  }
+
+  .reply-slip__link:hover:not([aria-disabled]) .reply-slip__arrow {
+    color: var(--note-ink);
+    transform: translate(1px, -1px);
+  }
+
+  .reply-slip__remove:hover {
+    background: color-mix(in srgb, var(--note-ink) 9%, transparent);
+    color: var(--note-ink);
+  }
+}
+
+@media (max-width: 640px) {
+  .reply-slip {
+    margin-bottom: 18px;
+  }
+}
+
+@media (pointer: coarse) {
+  .reply-slip__remove::after {
+    content: '';
+    position: absolute;
+    inset: -9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reply-slip__arrow,
+  .reply-slip__remove {
+    transition: none;
+  }
+
+  .reply-slip__link:hover:not([aria-disabled]) .reply-slip__arrow {
+    transform: none;
+  }
+}

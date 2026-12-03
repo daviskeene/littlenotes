@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { copy } from '../copy';
-import type { AssetRef, AssetResolver } from '../core/model';
+import type { AssetRef, AssetResolver, ReplyRef } from '../core/model';
 import type { ThemeId } from '../theme/ids';
 import { ThemeScope } from '../theme/ThemeScope';
 import { ClosedNote } from './ClosedNote';
@@ -14,6 +14,8 @@ export interface NoteThumbnailProps {
   from: string;
   /** When it was sent, or null for a note not sent yet, which shows as sent today. */
   sentAt: number | null;
+  /** Reply reference shown on unlocked link notes; hidden while locked behind a passcode. */
+  replyTo?: ReplyRef | null;
   photos: readonly AssetRef[];
   resolveAsset: AssetResolver;
   /** Shows the passcode field in place of the open button. */
@@ -42,6 +44,7 @@ export function NoteThumbnail({
   theme,
   from,
   sentAt,
+  replyTo,
   photos,
   resolveAsset,
   locked,
@@ -116,6 +119,7 @@ export function NoteThumbnail({
             <ClosedNote
               from={from}
               sentAt={sentAt ?? Date.now()}
+              replyTo={locked ? null : replyTo}
               photos={photos}
               resolveAsset={resolveAsset}
               still

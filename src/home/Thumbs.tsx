@@ -19,6 +19,7 @@ import {
   type TemplateId,
 } from '../core/model';
 import { copy } from '../copy';
+import { replyContextLabel } from '../core/reply';
 import { embedFrame, isAllowedEmbed } from '../letter/embeds';
 import { embedCardStyle, embedFrameStyle } from '../letter/EmbedView';
 import { clampImageWidth } from '../letter/imageWidth';
@@ -350,6 +351,9 @@ export function NoteThumb({ letter }: { letter: Letter }) {
       aria-hidden="true"
     >
       <MiniSheet surface={surface}>
+        {letter.replyTo && (
+          <span className="mini__reply">{replyContextLabel(letter.replyTo, 'read')}</span>
+        )}
         {title && <span className="ws-title">{title}</span>}
         <span className="ws-body">{doc.blocks.map((node, i) => block(node, i, ctx))}</span>
         {doc.complete && from && <span className="letter-from">{from}</span>}

@@ -61,13 +61,15 @@ const transitionNotes: RouteTransition = (from: Route, to: Route, commit: () => 
   const doc = document as ViewTransitionDocument;
   const opening = from.name === 'home' && to.name === 'write';
   const closing = from.name === 'write' && to.name === 'home';
+  // The writer starts at the top of its sheet whatever page led to it; a reply begun at the end of a long note would otherwise open scrolled past its title.
+  const entering = to.name === 'write' && from.name !== 'write';
   // Leaving home for any page keeps its scroll, so coming back finds the gallery where it was.
   if (from.name === 'home') saveHomeScroll(window.scrollY);
 
   const source = opening ? thumbFor((to as { letterId: string }).letterId) : closing ? appRoot() : null;
   if (!source || !doc.startViewTransition || prefersReducedMotion()) {
     commit();
-    if (opening) window.scrollTo(0, 0);
+    if (entering) window.scrollTo(0, 0);
     return;
   }
 

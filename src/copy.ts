@@ -234,10 +234,12 @@ export const copy = {
       'This note couldn’t be found because the link is incomplete or it was taken down, so check with whoever sent it.',
     loadFailed:
       'This note couldn’t be loaded right now, so check your connection and try again.',
-    /** The colophon at the end of an open note reads `footerBefore` + linked `footerName` + `footerAfter`; the linked words go home. There is no closing period. A song credit, when there is one, follows after `footerSeparator`. */
-    footerBefore: 'Send your own ',
+    /** The colophon at the end of an open note reads `footerBefore` + linked `footerName` + `footerAfter`; the linked words go home. It ends with `footerEnd` when the note has no song credit; a song credit, when there is one, follows after `footerSeparator` instead. */
+    footerBefore: 'A ',
     footerName: 'little note',
-    footerAfter: '',
+    footerAfter: ' goes a long way',
+    /** Closes the colophon when no song credit follows it. */
+    footerEnd: '.',
     /** Between the colophon and the song’s credit when both share one line. */
     footerSeparator: ' · ',
     /** Link home from the page shown when a note cannot be found. */
@@ -250,6 +252,27 @@ export const copy = {
     closedSentDate: (date: string) => `Sent ${date}`,
     /** Accessible name for the floating song player on an open note. */
     songPlayerLabel: 'Song player',
+  },
+
+  reply: {
+    /** Action at the end of an open note that starts a reply note. */
+    action: 'Reply with a note',
+    /** Context label on an open or closed note replying to a named sender. */
+    inReplyToFrom: (sender: string) => `In reply to ${sender}’s note`,
+    /** Context label on an open or closed note replying to an unnamed sender. */
+    inReplyToAnonymous: 'In reply to a note',
+    /** Context label in the editor while writing a reply to a named sender. */
+    replyingToFrom: (sender: string) => `Replying to ${sender}’s note`,
+    /** Context label in the editor while writing a reply to an unnamed sender. */
+    replyingToAnonymous: 'Replying to a note',
+    /** Accessible name for the button in the editor that detaches the reply link. */
+    detach: 'Remove reply link',
+    /** Body placeholder in the editor when starting a blank reply note. */
+    bodyPrompt: 'Write your reply…',
+    /** Read by assistive technology on a home gallery card for a reply to a named sender. */
+    galleryToFrom: (sender: string) => `Reply to ${sender}`,
+    /** Read by assistive technology on a home gallery card for a reply to an unnamed sender. */
+    galleryAnonymous: 'Reply',
   },
 
   legacy: {

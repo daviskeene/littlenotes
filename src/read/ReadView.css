@@ -81,6 +81,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+.rd-card__reply {
+  max-width: 100%;
+  margin: 8px 0 0;
+  overflow: hidden;
+  font-size: var(--ui-text-footnote);
+  letter-spacing: var(--ui-track-caption);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--note-ink) 66%, transparent);
+}
+
 .rd-card__action {
   display: flex;
   justify-content: center;
@@ -103,6 +115,10 @@
 
 .rd-card > :nth-child(4) {
   animation-delay: 120ms;
+}
+
+.rd-card > :nth-child(5) {
+  animation-delay: 150ms;
 }
 
 .rd-card[data-still] > * {
@@ -383,7 +399,62 @@
 }
 
 /*
- * The colophon: one small line, "Send your own little note", in
+ * Reply action at the foot of an open note: a quiet line of the colophon's
+ * type on the ground under the sheet, underlined like the colophon's link but
+ * in the softer ink, so it is there for whoever looks for it without
+ * competing with the note above.
+ */
+.rd-reply {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+}
+
+.rd-reply__btn {
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--note-on-backdrop-soft);
+  font-family: var(--ui-font);
+  font-size: var(--ui-text-footnote);
+  font-weight: var(--ui-weight-medium);
+  letter-spacing: var(--ui-track-caption);
+  line-height: 1.4;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.18em;
+  transition:
+    color var(--ui-dur-fast) var(--ui-ease-out),
+    text-decoration-color var(--ui-dur-fast) var(--ui-ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rd-reply__btn:hover:not(:disabled) {
+    color: var(--note-on-backdrop);
+    text-decoration-color: currentColor;
+  }
+}
+
+.rd-reply__btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.rd-reply__btn:disabled {
+  cursor: progress;
+}
+
+/* A 44px tall target on touch screens without making the line any louder. */
+@media (pointer: coarse) {
+  .rd-reply__btn {
+    min-height: 44px;
+  }
+}
+
+/*
+ * The colophon: one small line, "A little note goes a long way", in
  * the interface's face so it never reads as part of the letter. It is the
  * last child of the page's column and takes whatever height the note leaves,
  * so it rests at the bottom of the window under a short note and comes after

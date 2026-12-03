@@ -598,6 +598,7 @@ function SendSheet({ letter, onClose, onLetterChange, onOpeningChange }: Omit<Se
           theme={letter.theme}
           from={letter.from}
           sentAt={sent?.sentAt ?? null}
+          replyTo={letter.replyTo ?? null}
           photos={letter.assets}
           resolveAsset={localAssetResolver}
           locked={visibility === 'passcode'}

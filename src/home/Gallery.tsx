@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject } from 'react';
 import { TrashIcon } from '@phosphor-icons/react/dist/csr/Trash';
 import type { Letter } from '../core/model';
+import { replyGalleryLabel } from '../core/reply';
 import { navigate, writePath } from '../core/route';
 import { copy } from '../copy';
 import { IconButton } from '../ui/IconButton';
@@ -59,6 +60,8 @@ function NoteCard({ letter, now, current, linkRef, onFocus, onKeyDown, onDelete 
         <span id={titleId} className="sr-only">
           {title}
         </span>
+        {/* The thumbnail shows the reply context but is hidden from assistive technology, so the link names it here. */}
+        {letter.replyTo && <span className="sr-only">{replyGalleryLabel(letter.replyTo)}</span>}
         <span className="card__state">{stateLine(letter, now)}</span>
       </a>
       <IconButton
