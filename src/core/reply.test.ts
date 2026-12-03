@@ -14,6 +14,7 @@ const baseSnapshot: LetterSnapshot = {
   sentAt: 1000,
   soundtrack: null,
   theme: 'blush',
+  opening: 'bloom',
 };
 
 describe('buildReplyRef', () => {

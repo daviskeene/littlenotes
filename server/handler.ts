@@ -43,7 +43,7 @@ import {
   type StoredAssetMime,
 } from './letters.js';
 import { IP_LIMITS, clientIp, clientIpKey, type RateLimiter } from './rate-limit.js';
-import { findBodyProblem, findReplyToProblem, findSoundtrackProblem, findThemeProblem } from './schema.js';
+import { findBodyProblem, findOpeningProblem, findReplyToProblem, findSoundtrackProblem, findThemeProblem } from './schema.js';
 import type { Storage } from './storage.js';
 import type { TurnstileVerifier } from './turnstile.js';
 
@@ -362,6 +362,8 @@ function validateSnapshot(raw: unknown, meta: LetterMeta): { snapshot: LetterSna
   if (soundtrackProblem) throw new ApiError('invalid', soundtrackProblem);
   const themeProblem = findThemeProblem((raw as { theme?: unknown }).theme);
   if (themeProblem) throw new ApiError('invalid', themeProblem);
+  const openingProblem = findOpeningProblem((raw as { opening?: unknown }).opening);
+  if (openingProblem) throw new ApiError('invalid', openingProblem);
   const replyToProblem = findReplyToProblem((raw as { replyTo?: unknown }).replyTo);
   if (replyToProblem) throw new ApiError('invalid', replyToProblem);
   return { snapshot, serialized };

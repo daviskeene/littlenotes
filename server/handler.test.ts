@@ -12,6 +12,7 @@ import {
   type EncryptionParams,
 } from '../src/core/e2ee.js';
 import { LIMITS, type LetterSnapshot } from '../src/core/model.js';
+import { OPENING_IDS } from '../src/read/openingIds.js';
 import { hashPasscode, sha256Hex } from './crypto.js';
 import {
   ACCESS_TOKEN_TTL_MS,
@@ -962,6 +963,37 @@ describe('theme', () => {
     for (const theme of ['neon', 'Plain', '', null, 3, { id: 'plain' }]) {
       const { id, editToken } = await create();
       const response = await finalize(id, editToken, { ...snapshotWith(), theme });
+      expect(response.status).toBe(400);
+      expect(await errorCode(response)).toBe('invalid');
+    }
+  });
+});
+
+describe('opening', () => {
+  async function readBack(id: string): Promise<LetterSnapshot> {
+    const body = (await (await call('GET', `/api/letters/${id}`)).json()) as { snapshot: LetterSnapshot };
+    return body.snapshot;
+  }
+
+  it('stores every valid opening animation and serves it to the reader', async () => {
+    for (const opening of OPENING_IDS) {
+      const { id, editToken } = await create();
+      expect((await finalize(id, editToken, { ...snapshotWith(), opening })).status, opening).toBe(200);
+      expect((await readBack(id)).opening, opening).toBe(opening);
+    }
+  });
+
+  it('treats a snapshot without an opening as bloom', async () => {
+    const { opening: _omit, ...withoutField } = snapshotWith();
+    const { id, editToken } = await create();
+    expect((await finalize(id, editToken, withoutField)).status).toBe(200);
+    expect((await readBack(id)).opening).toBe('bloom');
+  });
+
+  it('rejects an opening animation it does not know', async () => {
+    for (const opening of ['fireworks', 'Bloom', '', null, 3, { id: 'bloom' }]) {
+      const { id, editToken } = await create();
+      const response = await finalize(id, editToken, { ...snapshotWith(), opening });
       expect(response.status).toBe(400);
       expect(await errorCode(response)).toBe('invalid');
     }

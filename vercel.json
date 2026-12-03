@@ -11,7 +11,11 @@
     { "source": "/api/letters/:route*", "destination": "/api/letters?__route=:route*" },
     { "source": "/api/og/:id", "destination": "/api/og?id=:id" },
     { "source": "/n/:id", "destination": "/api/note?id=:id" },
-    { "source": "/((?!api/|assets/|favicon\\.svg$|apple-touch-icon\\.png$|og\\.png$).*)", "destination": "/index.html" }
+    { "source": "/about", "destination": "/about.html" },
+    {
+      "source": "/((?!api/|assets/|favicon\\.svg$|apple-touch-icon\\.png$|og\\.png$|robots\\.txt$|sitemap\\.xml$|llms\\.txt$|llms-full\\.txt$).*)",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
     {
@@ -31,6 +35,40 @@
       "headers": [
         { "key": "Referrer-Policy", "value": "no-referrer" },
         { "key": "X-Robots-Tag", "value": "noindex" }
+      ]
+    },
+    {
+      "source": "/",
+      "has": [{ "type": "query", "key": "text" }],
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex" }
+      ]
+    },
+    {
+      "source": "/w/(.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex" }
+      ]
+    },
+    {
+      "source": "/llms.txt",
+      "headers": [
+        { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600, s-maxage=86400" }
+      ]
+    },
+    {
+      "source": "/llms-full.txt",
+      "headers": [
+        { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600, s-maxage=86400" }
+      ]
+    },
+    {
+      "source": "/sitemap.xml",
+      "headers": [
+        { "key": "Content-Type", "value": "application/xml; charset=utf-8" },
+        { "key": "Cache-Control", "value": "public, max-age=3600, s-maxage=86400" }
       ]
     },
     {

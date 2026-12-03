@@ -74,8 +74,8 @@ export interface LetterEditorHandle {
    * carries the copy from when it started.
    */
   adoptSent: (letter: Letter) => void;
-  /** Changes the note's theme or song as an edit, without redrawing the text or touching its undo history. */
-  update: (patch: Partial<Pick<Letter, 'theme' | 'soundtrack'>>) => void;
+  /** Changes the note's theme, song or opening as an edit, without redrawing the text or touching its undo history. */
+  update: (patch: Partial<Pick<Letter, 'theme' | 'soundtrack' | 'opening'>>) => void;
   /** Adds photos at the cursor through the same checks and limits as a paste. */
   addPhotos: (files: readonly File[]) => void;
   /**
@@ -86,7 +86,7 @@ export interface LetterEditorHandle {
 }
 
 /** Fields of a letter the editor changes on its own, apart from the body. */
-type LetterPatch = Partial<Pick<Letter, 'title' | 'from' | 'theme' | 'soundtrack' | 'replyTo'>>;
+type LetterPatch = Partial<Pick<Letter, 'title' | 'from' | 'theme' | 'soundtrack' | 'opening' | 'replyTo'>>;
 
 interface LetterEditorProps {
   initial: Letter;

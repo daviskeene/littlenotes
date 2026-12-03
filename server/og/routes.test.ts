@@ -30,6 +30,7 @@ const SHELL = `<!doctype html>
 <html lang="en">
   <head>
     <meta name="theme-color" content="#FFFFFF" />
+    <meta name="referrer" content="no-referrer" />
     ${previewBlock(siteTags(''))}
     <script type="module" src="/assets/index-abc123.js"></script>
   </head>
@@ -122,6 +123,11 @@ describe('note page', () => {
     expect(meta(html, 'og:image:alt')).toBe('Maya sent you a note');
     expect(meta(html, 'twitter:card')).toBe('summary_large_image');
     expect(meta(html, 'theme-color')).toBe('#2044B8');
+    expect(meta(html, 'robots')).toBe('noindex, nofollow');
+    expect(meta(html, 'referrer')).toBe('no-referrer');
+    expect(html).not.toContain('application/ld+json');
+    expect(html).not.toContain('rel="canonical"');
+    expect(html).not.toContain('/llms.txt');
     expect(html).toContain('<title>A note from Maya · Little Notes</title>');
     expect(html).toContain('/assets/index-abc123.js');
     expect(html).not.toContain('Private title');
@@ -132,6 +138,8 @@ describe('note page', () => {
     const { id } = await send('Ana', 'blush', 'passcode');
     const html = await (await page(`/n/${id}`)).text();
     expect(meta(html, 'og:title')).toBe('Ana sent you a note');
+    expect(meta(html, 'robots')).toBe('noindex, nofollow');
+    expect(html).not.toContain('application/ld+json');
     expect(html).not.toContain('Private title');
   });
 
@@ -175,6 +183,10 @@ describe('note page', () => {
       expect(meta(html, 'og:title')).toBe('Little Notes');
       expect(meta(html, 'og:image')).toBe(`${ORIGIN}/og.png`);
       expect(meta(html, 'theme-color')).toBe('#FFFFFF');
+      expect(meta(html, 'robots')).toBe('noindex, nofollow');
+      expect(meta(html, 'referrer')).toBe('no-referrer');
+      expect(html).not.toContain('application/ld+json');
+      expect(html).not.toContain('rel="canonical"');
       expect(html).not.toContain('Maya');
       expect(html).toContain('<div id="root"></div>');
     }
@@ -210,7 +222,10 @@ describe('note page', () => {
     const response = await page(`/n/${id}`);
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe(CACHE.none);
-    expect(meta(await response.text(), 'og:title')).toBe('Little Notes');
+    const html = await response.text();
+    expect(meta(html, 'og:title')).toBe('Little Notes');
+    expect(meta(html, 'robots')).toBe('noindex, nofollow');
+    expect(html).not.toContain('application/ld+json');
   });
 });
 

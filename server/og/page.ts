@@ -89,7 +89,26 @@ export function noteTags(origin: string, id: string, preview: NotePreview): Page
     description: copy.meta.description,
     siteName: copy.meta.appTitle,
     url: `${origin}/n/${id}`,
+    robots: 'noindex, nofollow',
     image: { url: `${origin}${imagePath(id, preview)}`, width: IMAGE_WIDTH, height: IMAGE_HEIGHT, type: 'image/png', alt: heading },
+  };
+}
+
+/**
+ * Fallback tags for a missing, malformed, taken-down, or unreadable `/n/:id`
+ * page: shows the site's generic title and image while keeping the URL
+ * strictly unindexed and free of public structured data or canonicals.
+ */
+function privateFallbackTags(origin: string): PageTags {
+  const site = siteTags(origin);
+  return {
+    title: site.title,
+    heading: site.heading,
+    description: site.description,
+    siteName: site.siteName,
+    url: null,
+    robots: 'noindex, nofollow',
+    image: site.image,
   };
 }
 
@@ -132,11 +151,11 @@ export async function handleNotePage(request: Request, env: PreviewEnv, shell: s
     const preview = await loadPreview(env.storage, id);
     html = preview
       ? injectTags(shell, noteTags(origin, id, preview), preview.theme.ground.color)
-      : injectTags(shell, siteTags(origin));
+      : injectTags(shell, privateFallbackTags(origin));
   } catch (error) {
     // Storage is down or the letter is unreadable: the page still loads, and the app reports the problem itself.
     console.error('Could not load a link preview', error);
-    html = injectTags(shell, siteTags(origin));
+    html = injectTags(shell, privateFallbackTags(origin));
     cache = CACHE.none;
   }
   return new Response(method === 'HEAD' ? null : html, {

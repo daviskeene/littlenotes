@@ -76,6 +76,17 @@ const TAPE =
 const SEAL_EDGE = smoothLoop(wobble(50, 50, 44, [2, -1, 3, 0, -2, 2, 1, -2, 3, -1, 1, 3, -2, 0, 2, -1, 3, 0]));
 const STAR = starPoints(50, 53, 45, 19);
 const STAR_INNER = starPoints(50, 53, 33, 14);
+const SUN_RAYS = smoothLoop(
+  wobble(
+    50,
+    50,
+    35,
+    Array.from({ length: 24 }, (_, i) => (i % 2 === 0 ? 7.5 : -3)),
+  ),
+);
+const SMILEY_RING = smoothLoop(wobble(50, 50, 40, [1.5, -1, 1, -1.5, 1.5, -0.5, 1, -1, 1.5, -1.5, 0.5, -1]));
+const CLOVER_LEAF = 'M50 46C44 36 33 26 36 16C38.5 9 47 9 50 17C53 9 61.5 9 64 16C67 26 56 36 50 46Z';
+const CRESCENT = 'M63.2 19.4A36 36 0 1 0 78.5 71.1A29 29 0 0 1 63.2 19.4Z';
 
 /** Perforation holes along a stamp's edges, 10 units apart. */
 function perforations(width: number, height: number): ReactNode[] {
@@ -263,6 +274,387 @@ export const STICKERS: readonly StickerDef[] = [
     ),
   },
   {
+    id: 'sun',
+    kind: 'object',
+    box: [100, 100],
+    width: 0.11,
+    rotate: 5,
+    draw: () => (
+      <>
+        <path
+          d={SUN_RAYS}
+          fill="#EDAE28"
+          stroke="#FFFFFF"
+          strokeWidth="8"
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        />
+        {/* Deep amber rim so the sun stays crisp on yellow or buttercream notes. */}
+        <path d={SUN_RAYS} fill="none" stroke="#9C5D0E" strokeWidth="2.4" strokeLinejoin="round" />
+        <circle cx="50" cy="50" r="22" fill="#FFD65A" stroke="#C97F12" strokeWidth="1.6" />
+        <path d="M38 41C41 36 46 33.5 52 33.5" {...PEN} stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="3.2" />
+      </>
+    ),
+  },
+  {
+    id: 'moon',
+    kind: 'object',
+    box: [100, 100],
+    width: 0.11,
+    rotate: -7,
+    draw: () => (
+      <>
+        <path
+          d={CRESCENT}
+          fill="#F7DF8D"
+          stroke="#FFFFFF"
+          strokeWidth="8.5"
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        />
+        <path d={CRESCENT} fill="none" stroke="#2C365E" strokeWidth="2.4" strokeLinejoin="round" />
+        <path d="M24 44C23 55 27 66 36 73" {...PEN} stroke="#FFFFFF" strokeOpacity="0.5" strokeWidth="3.2" />
+        <path
+          d="M74 25C74.8 31 76.2 33 83 34C76.2 35 74.8 37 74 43C73.2 37 71.8 35 65 34C71.8 33 73.2 31 74 25Z"
+          fill="#F0B232"
+          stroke="#FFFFFF"
+          strokeWidth="5"
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        />
+        <path
+          d="M74 25C74.8 31 76.2 33 83 34C76.2 35 74.8 37 74 43C73.2 37 71.8 35 65 34C71.8 33 73.2 31 74 25Z"
+          fill="none"
+          stroke="#2C365E"
+          strokeWidth="1.4"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M86 43C86.5 46.8 87.4 48 91.5 48.5C87.4 49 86.5 50.2 86 54C85.5 50.2 84.6 49 80.5 48.5C84.6 48 85.5 46.8 86 43Z"
+          fill="#F0B232"
+          stroke="#FFFFFF"
+          strokeWidth="4.5"
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        />
+        <path
+          d="M86 43C86.5 46.8 87.4 48 91.5 48.5C87.4 49 86.5 50.2 86 54C85.5 50.2 84.6 49 80.5 48.5C84.6 48 85.5 46.8 86 43Z"
+          fill="none"
+          stroke="#2C365E"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+      </>
+    ),
+  },
+  {
+    id: 'cake',
+    kind: 'object',
+    box: [104, 112],
+    width: 0.13,
+    rotate: -4,
+    draw: () => (
+      <>
+        {/* Unified white die-cut silhouette behind the slice and lit candle. */}
+        <g fill="#FFFFFF" stroke="#FFFFFF" strokeWidth="10" strokeLinejoin="round" strokeLinecap="round">
+          <path d="M16 58L76 38C83 43 87 50 87 58V95C87 98 84 100 80 100H22C18 100 16 98 16 95Z" />
+          <rect x="49" y="22" width="10" height="25" rx="2" />
+          <path d="M54 6C59 12 60 17 54 20C48 17 49 12 54 6Z" />
+        </g>
+        {/* Sponge body and jam/cream layers. */}
+        <path
+          d="M16 58H87V95C87 98 84 100 80 100H22C18 100 16 98 16 95Z"
+          fill="#F5D48E"
+        />
+        <rect x="16" y="72" width="71" height="5.5" fill="#FFF8EC" />
+        <rect x="16" y="77.5" width="71" height="6.5" fill="#D94B5A" />
+        {/* Strawberry frosting top and front drip. */}
+        <path d="M16 58L76 38C83 43 87 50 87 58Z" fill="#F6B8C6" />
+        <path
+          d="M16 58H87V63C82 67 76 66 72 61C67 67 60 68 55 62C49 69 41 68 37 61C31 68 22 67 16 62Z"
+          fill="#F6B8C6"
+        />
+        {/* Sprinkles. */}
+        <g strokeLinecap="round" strokeWidth="2.6">
+          <line x1="36" y1="53" x2="41" y2="51" stroke="#2D63B8" />
+          <line x1="65" y1="47" x2="70" y2="49" stroke="#3A9A6C" />
+          <line x1="72" y1="53" x2="77" y2="52" stroke="#E89B2D" />
+          <line x1="46" y1="54" x2="50" y2="55" stroke="#D94B5A" />
+        </g>
+        {/* Crisp ink outline on the cake. */}
+        <path
+          d="M16 58L76 38C83 43 87 50 87 58V95C87 98 84 100 80 100H22C18 100 16 98 16 95Z"
+          fill="none"
+          stroke="#5C3522"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M16 62C22 67 31 68 37 61C41 68 49 69 55 62C60 68 67 67 72 61C76 66 82 67 87 63"
+          fill="none"
+          stroke="#5C3522"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {/* Striped candle and flame. */}
+        <rect x="49" y="22" width="10" height="24" rx="2" fill="#FFFDF8" stroke="#5C3522" strokeWidth="2" />
+        <path d="M50 30L58 26M50 38L58 34M51 45L58 41.5" stroke="#D94B5A" strokeWidth="2.4" strokeLinecap="round" />
+        <path d="M54 22V19" stroke="#5C3522" strokeWidth="1.8" strokeLinecap="round" />
+        <path
+          d="M54 6C59 12 60 17 54 20C48 17 49 12 54 6Z"
+          fill="#F5A623"
+          stroke="#B86B0A"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <path d="M54 11C56.2 14 56.5 16.8 54 18.2C51.5 16.8 51.8 14 54 11Z" fill="#FFF3B0" />
+      </>
+    ),
+  },
+  {
+    id: 'ribbon',
+    kind: 'object',
+    box: [116, 94],
+    width: 0.14,
+    rotate: 5,
+    draw: () => (
+      <>
+        {/* Unified white die-cut border behind loops, tails and knot. */}
+        <g fill="#FFFFFF" stroke="#FFFFFF" strokeWidth="9" strokeLinejoin="round">
+          <path d="M52 46C44 60 36 73 24 84L36 78L42 87C49 74 54 60 56 48Z" />
+          <path d="M64 46C72 60 80 73 92 84L80 78L74 87C67 74 62 60 60 48Z" />
+          <path d="M54 38C40 16 14 14 14 36C14 54 38 56 54 45Z" />
+          <path d="M62 38C76 16 102 14 102 36C102 54 78 56 62 45Z" />
+          <rect x="49" y="32" width="18" height="20" rx="8" />
+        </g>
+        {/* Trailing ribbon tails. */}
+        <path
+          d="M52 46C44 60 36 73 24 84L36 78L42 87C49 74 54 60 56 48Z"
+          fill="#C93B47"
+          stroke="#871E2A"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M64 46C72 60 80 73 92 84L80 78L74 87C67 74 62 60 60 48Z"
+          fill="#C93B47"
+          stroke="#871E2A"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+        {/* Plush bow loops. */}
+        <path
+          d="M54 38C40 16 14 14 14 36C14 54 38 56 54 45Z"
+          fill="#DE4D59"
+          stroke="#871E2A"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M62 38C76 16 102 14 102 36C102 54 78 56 62 45Z"
+          fill="#DE4D59"
+          stroke="#871E2A"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+        {/* Interior loop creases and satin gleam. */}
+        <path d="M47 41C38 35 28 34 24 38C28 43 38 45 47 43Z" fill="#9E2531" />
+        <path d="M69 41C78 35 88 34 92 38C88 43 78 45 69 43Z" fill="#9E2531" />
+        <path d="M23 28C28 23 36 23 44 29" {...PEN} stroke="#FFFFFF" strokeOpacity="0.38" strokeWidth="2.8" />
+        <path d="M93 28C88 23 80 23 72 29" {...PEN} stroke="#FFFFFF" strokeOpacity="0.38" strokeWidth="2.8" />
+        {/* Center knot. */}
+        <rect x="49" y="32" width="18" height="20" rx="8" fill="#E35662" stroke="#871E2A" strokeWidth="2.2" />
+      </>
+    ),
+  },
+  {
+    id: 'clover',
+    kind: 'object',
+    box: [100, 108],
+    width: 0.11,
+    rotate: -6,
+    draw: () => (
+      <>
+        {/* Unified white die-cut backing behind stem and four leaves. */}
+        <g fill="#FFFFFF" stroke="#FFFFFF" strokeWidth="9" strokeLinejoin="round" strokeLinecap="round">
+          <path d="M50 48C50 67 54 84 65 98" fill="none" strokeWidth="14" />
+          {[0, 90, 180, 270].map((deg) => (
+            <path key={deg} d={CLOVER_LEAF} transform={`rotate(${deg} 50 46)`} />
+          ))}
+        </g>
+        {/* Curved stem. */}
+        <path d="M50 48C50 67 54 84 65 98" {...PEN} stroke="#2E6E3E" strokeWidth="5.4" />
+        <path d="M50 48C50 67 54 84 65 98" {...PEN} stroke="#4C9C5E" strokeWidth="2.2" />
+        {/* Four heart-shaped leaves with pale midribs. */}
+        {[0, 90, 180, 270].map((deg, i) => (
+          <g key={deg} transform={`rotate(${deg} 50 46)`}>
+            <path
+              d={CLOVER_LEAF}
+              fill={i % 2 === 0 ? '#4B9B5B' : '#59AD68'}
+              stroke="#255C32"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+            <path d="M50 42V22" {...PEN} stroke="#B6E6BE" strokeOpacity="0.7" strokeWidth="1.8" />
+          </g>
+        ))}
+        <circle cx="50" cy="46" r="3.4" fill="#3B834A" />
+      </>
+    ),
+  },
+  {
+    id: 'coffee',
+    kind: 'object',
+    box: [106, 112],
+    width: 0.12,
+    rotate: 4,
+    draw: (uid) => (
+      <>
+        <defs>
+          <clipPath id={`${uid}-mug`}>
+            <path d="M18 42H74V82C74 94 64 102 46 102C28 102 18 94 18 82Z" />
+          </clipPath>
+        </defs>
+        {/* Unified white die-cut backing behind mug, handle and rising steam. */}
+        <g fill="#FFFFFF" stroke="#FFFFFF" strokeLinejoin="round" strokeLinecap="round">
+          <path d="M73 53C91 53 93 78 73 80" fill="none" strokeWidth="17" />
+          <path d="M18 42H74V82C74 94 64 102 46 102C28 102 18 94 18 82Z" strokeWidth="9" />
+          <ellipse cx="46" cy="42" rx="28" ry="8.5" strokeWidth="9" />
+          <path d="M36 28C32 21 40 17 36 10M56 26C52 19 60 15 56 8" fill="none" strokeWidth="9" />
+        </g>
+        {/* Steam wisps. */}
+        <path
+          d="M36 28C32 21 40 17 36 10M56 26C52 19 60 15 56 8"
+          {...PEN}
+          stroke="#9E8572"
+          strokeWidth="2.8"
+        />
+        {/* Ceramic handle. */}
+        <path d="M73 53C91 53 93 78 73 80" {...PEN} stroke="#3D2317" strokeWidth="9" />
+        <path d="M73 53C91 53 93 78 73 80" {...PEN} stroke="#FAF3E4" strokeWidth="4.6" />
+        {/* Mug body and terracotta band. */}
+        <path d="M18 42H74V82C74 94 64 102 46 102C28 102 18 94 18 82Z" fill="#FAF3E4" />
+        <g clipPath={`url(#${uid}-mug)`}>
+          <rect x="16" y="60" width="60" height="22" fill="#D6653E" />
+          <path
+            d="M46 77C40.5 72.5 38 69.3 38.4 66.2C38.8 63.4 41.6 62 44 63.2C45.1 63.8 45.7 64.8 46 65.8C46.3 64.8 46.9 63.8 48 63.2C50.4 62 53.2 63.4 53.6 66.2C54 69.3 51.5 72.5 46 77Z"
+            fill="#FAF3E4"
+          />
+        </g>
+        <path
+          d="M18 42H74V82C74 94 64 102 46 102C28 102 18 94 18 82Z"
+          fill="none"
+          stroke="#3D2317"
+          strokeWidth="2.4"
+          strokeLinejoin="round"
+        />
+        {/* Rim and dark coffee surface. */}
+        <ellipse cx="46" cy="42" rx="28" ry="8.5" fill="#FAF3E4" stroke="#3D2317" strokeWidth="2.4" />
+        <ellipse cx="46" cy="42.5" rx="22.5" ry="5.5" fill="#4E2E1E" />
+        <path d="M33 42.5C39 40 48 40 54 42" {...PEN} stroke="#C99A6B" strokeOpacity="0.7" strokeWidth="2" />
+      </>
+    ),
+  },
+  {
+    id: 'cassette',
+    kind: 'object',
+    box: [128, 86],
+    width: 0.21,
+    rotate: -5,
+    draw: (uid) => (
+      <>
+        <defs>
+          <clipPath id={`${uid}-label`}>
+            <rect x="15" y="14" width="98" height="44" rx="4" />
+          </clipPath>
+        </defs>
+        {/* Shell with white die-cut edge. */}
+        <rect
+          x="8"
+          y="8"
+          width="112"
+          height="70"
+          rx="8"
+          fill="#272C3B"
+          stroke="#FFFFFF"
+          strokeWidth="8"
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        />
+        <rect x="8" y="8" width="112" height="70" rx="8" fill="none" stroke="#151822" strokeWidth="1.6" />
+        {/* Retro cream label with stripes. */}
+        <g clipPath={`url(#${uid}-label)`}>
+          <rect x="15" y="14" width="98" height="44" fill="#FBF4E2" />
+          <rect x="15" y="25" width="98" height="5" fill="#DF583E" />
+          <rect x="15" y="30" width="98" height="4" fill="#3D7CC4" />
+          <path d="M24 20.5H62M76 20.5H104" stroke="#C8BC9F" strokeWidth="1.8" strokeLinecap="round" />
+        </g>
+        {/* Recessed tape window and spool reels. */}
+        <rect x="30" y="36" width="68" height="19" rx="9.5" fill="#171B26" />
+        <rect x="49" y="40" width="30" height="11" rx="2" fill="#4F372A" />
+        <circle cx="44" cy="45.5" r="7" fill="#FBF4E2" />
+        <circle cx="44" cy="45.5" r="3" fill="#272C3B" />
+        <circle cx="84" cy="45.5" r="7" fill="#FBF4E2" />
+        <circle cx="84" cy="45.5" r="3" fill="#272C3B" />
+        {/* Bottom bridge and corner screws. */}
+        <path d="M32 78L37 64H91L96 78Z" fill="#1B1F2B" stroke="#3B4257" strokeWidth="1.2" strokeLinejoin="round" />
+        <circle cx="44" cy="71.5" r="2.2" fill="#9AA3B8" />
+        <circle cx="84" cy="71.5" r="2.2" fill="#9AA3B8" />
+        <circle cx="56" cy="72.5" r="1.6" fill="#6D768C" />
+        <circle cx="72" cy="72.5" r="1.6" fill="#6D768C" />
+        <circle cx="14" cy="14" r="1.6" fill="#7D869C" />
+        <circle cx="114" cy="14" r="1.6" fill="#7D869C" />
+        <circle cx="14" cy="72" r="1.6" fill="#7D869C" />
+        <circle cx="114" cy="72" r="1.6" fill="#7D869C" />
+      </>
+    ),
+  },
+  {
+    id: 'envelope',
+    kind: 'object',
+    box: [120, 88],
+    width: 0.15,
+    rotate: 5,
+    draw: () => (
+      <>
+        <rect
+          x="8"
+          y="10"
+          width="104"
+          height="68"
+          rx="5"
+          fill="#FBF6EA"
+          stroke="#FFFFFF"
+          strokeWidth="8"
+          strokeLinejoin="round"
+          paintOrder="stroke"
+        />
+        {/* Bottom fold seams. */}
+        <path d="M10 76L50 44M110 76L70 44" stroke="#D2C3A8" strokeWidth="1.8" strokeLinecap="round" />
+        {/* Top flap. */}
+        <path
+          d="M10 12L60 50L110 12Z"
+          fill="#F2E7D3"
+          stroke="#B8A68B"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+        {/* Crisp outer paper edge. */}
+        <rect x="8" y="10" width="104" height="68" rx="5" fill="none" stroke="#B8A68B" strokeWidth="2" />
+        {/* Crimson heart seal. */}
+        <path
+          d="M60 61C50.5 53.5 46 47.8 46.6 42C47.2 36.8 52 34.4 56 36.4C58 37.4 59.4 39.2 60 41.2C60.6 39.2 62 37.4 64 36.4C68 34.4 72.8 36.8 73.4 42C74 47.8 69.5 53.5 60 61Z"
+          fill="#D64045"
+          stroke="#9E2328"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+        />
+        <path d="M51 42C51.6 39.8 53.2 38.8 55 39" {...PEN} stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="2" />
+      </>
+    ),
+  },
+  {
     id: 'postmark',
     kind: 'mark',
     tone: 'title',
@@ -378,6 +770,77 @@ export const STICKERS: readonly StickerDef[] = [
         <path d="M12 14L42 51M42 14L13 52" />
         <ellipse cx="82" cy="33" rx="22" ry="19.5" transform="rotate(-12 82 33)" />
       </g>
+    ),
+  },
+  {
+    id: 'sparkles',
+    kind: 'mark',
+    tone: 'accent',
+    box: [100, 100],
+    width: 0.12,
+    rotate: -4,
+    draw: () => (
+      <g {...PEN} strokeWidth="3.4">
+        <path d="M44 18C45.5 39 48 48.5 72 54C48 59.5 45.5 69 44 88C42.5 69 40 59.5 16 54C40 48.5 42.5 39 44 18Z" />
+        <path d="M76 11C77 20 78.5 24 89 26C78.5 28 77 32 76 41C75 32 73.5 28 63 26C73.5 24 75 20 76 11Z" />
+        <path d="M78 68V84M70 76H86" strokeWidth="3" />
+      </g>
+    ),
+  },
+  {
+    id: 'squiggle',
+    kind: 'mark',
+    tone: 'accent',
+    box: [130, 28],
+    width: 0.32,
+    rotate: -1,
+    draw: () => (
+      <path
+        {...PEN}
+        strokeWidth="4.2"
+        d="M6 16C15 6 24 6 33 15C42 24 51 24 60 14C69 5 78 5 87 15C96 24 105 24 114 14C118 10 121 9 124 11"
+      />
+    ),
+  },
+  {
+    id: 'hearts',
+    kind: 'mark',
+    tone: 'accent',
+    box: [100, 96],
+    width: 0.12,
+    rotate: 4,
+    draw: () => (
+      <g {...PEN} strokeWidth="3.4">
+        <path
+          d="M36 84C20 73 12 63 13 53C14 44 22 40 29 43C33 45 35 48 36 51C37.5 47 40.5 43.5 46 43C54 42.5 60 49 58 58C56 68 47 76 36 84Z"
+          transform="rotate(-8 36 64)"
+        />
+        <path
+          d="M73 56C63 49 58 43 59 36C60 30 65 27.5 70 29.5C72.5 30.5 74 32.8 74.5 35C75.5 32.5 77.5 30 81 29.5C86.5 29 90.5 33.5 89 39.5C87.5 46 81 51 73 56Z"
+          transform="rotate(10 74 42)"
+        />
+        <path
+          d="M41 31C35.5 27 32.5 23.5 33 19.5C33.5 16 36.5 14.5 39 15.8C40.5 16.5 41.2 17.8 41.5 19C42 17.5 43.2 16.2 45.2 16C48.5 15.8 50.8 18.2 50 21.8C49 25.5 45.5 28.5 41 31Z"
+          strokeWidth="3"
+          transform="rotate(-12 41 23)"
+        />
+      </g>
+    ),
+  },
+  {
+    id: 'smiley',
+    kind: 'mark',
+    tone: 'title',
+    box: [100, 100],
+    width: 0.11,
+    rotate: -5,
+    draw: () => (
+      <>
+        <path d={SMILEY_RING} {...PEN} strokeWidth="3.8" />
+        <circle cx="36" cy="40" r="3.6" fill="currentColor" />
+        <circle cx="64" cy="39" r="3.6" fill="currentColor" />
+        <path d="M31 58C38 71 62 71 70 57" {...PEN} strokeWidth="3.8" />
+      </>
     ),
   },
 ];

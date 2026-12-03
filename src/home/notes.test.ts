@@ -51,8 +51,9 @@ describe('isUntouched', () => {
     expect(isUntouched({ ...letterFromTemplate('blank'), template: undefined })).toBe(true);
   });
 
-  it('keeps a note with only a theme change, a photo, a sticker, a song, a title, a name or text', () => {
+  it('keeps a note with only a theme change, an opening change, a photo, a sticker, a song, a title, a name or text', () => {
     expect(isUntouched({ ...fresh(), theme: 'afterhours' })).toBe(false);
+    expect(isUntouched({ ...fresh(), opening: 'confetti' })).toBe(false);
     expect(
       isUntouched({
         ...fresh(),

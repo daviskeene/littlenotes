@@ -26,7 +26,19 @@ export {
  */
 
 /** What a theme is for, as a writer would choose it. */
-export type ThemeMood = 'plain' | 'celebratory' | 'funny' | 'tender' | 'grateful' | 'sharing' | 'late';
+export type ThemeMood =
+  | 'plain'
+  | 'celebratory'
+  | 'funny'
+  | 'tender'
+  | 'grateful'
+  | 'sharing'
+  | 'warm'
+  | 'fresh'
+  | 'calm'
+  | 'late'
+  | 'intimate'
+  | 'coastal';
 
 /**
  * Whether the app's chrome (bars, dock, trays) over this theme is the light or
@@ -287,10 +299,89 @@ export const THEMES: readonly Theme[] = [
   },
 
   /*
+   * Sunroom, for warm catch-ups and sunny afternoons: buttercream linen set
+   * straight on the page, a soft Fraunces title in burnt sienna over Plus
+   * Jakarta Sans in deep espresso. Free photos get warm-cream print borders.
+   */
+  {
+    id: 'sunroom',
+    mood: 'warm',
+    chrome: 'light',
+    ground: { color: '#FAF0D7', grain: null },
+    surface: { kind: 'bare' },
+    fonts: {
+      display: { family: 'Fraunces', query: 'Fraunces:opsz,wght@9..144,600', fallback: SERIF_FALLBACK },
+      body: {
+        family: 'Plus Jakarta Sans',
+        query: 'Plus+Jakarta+Sans:ital,wght@0,400;0,600;1,400;1,600',
+        fallback: SANS_FALLBACK,
+      },
+    },
+    title: { size: 56, weight: 600, leading: 1.03, tracking: -0.02, variation: 'normal' },
+    body: { size: 17.5, leading: 1.64, strong: 600 },
+    colors: { ink: '#2C1E14', title: '#7A2F11', link: '#8C3612', accent: '#A84014', onAccent: '#FFFFFF' },
+    photo: { radius: 8, print: { color: '#FFFDF7', radius: 4 } },
+  },
+
+  /*
+   * Cobalt, for crisp updates and fresh starts: powder-blue stationery with
+   * an expressive Bricolage Grotesque title in deep navy, DM Sans for the
+   * body, and a punchy vermilion accent.
+   */
+  {
+    id: 'cobalt',
+    mood: 'fresh',
+    chrome: 'light',
+    ground: { color: '#E4ECFA', grain: null },
+    surface: { kind: 'bare' },
+    fonts: {
+      display: {
+        family: 'Bricolage Grotesque',
+        query: 'Bricolage+Grotesque:opsz,wght@12..96,700',
+        fallback: SANS_FALLBACK,
+      },
+      body: {
+        family: 'DM Sans',
+        query: 'DM+Sans:ital,wght@0,400;0,600;1,400;1,600',
+        fallback: SANS_FALLBACK,
+      },
+    },
+    title: { size: 56, weight: 700, leading: 1.02, tracking: -0.024, variation: 'normal' },
+    body: { size: 18, leading: 1.62, strong: 600 },
+    colors: { ink: '#14203D', title: '#13275C', link: '#B8331B', accent: '#C6381D', onAccent: '#FFFFFF' },
+    photo: { radius: 10, print: { color: '#FFFFFF', radius: 4 } },
+  },
+
+  /*
+   * Matcha, for unhurried letters and quiet seasons: a hairlined sheet of
+   * pale celadon on soft botanical sage, a tall Instrument Serif title in
+   * deep pine over Work Sans, with fig-plum links and accent.
+   */
+  {
+    id: 'matcha',
+    mood: 'calm',
+    chrome: 'light',
+    ground: { color: '#CEDCC2', grain: null },
+    surface: { kind: 'sheet', color: '#F4F7EE' },
+    fonts: {
+      display: { family: 'Instrument Serif', query: 'Instrument+Serif', fallback: SERIF_FALLBACK },
+      body: {
+        family: 'Work Sans',
+        query: 'Work+Sans:ital,wght@0,400;0,600;1,400;1,600',
+        fallback: SANS_FALLBACK,
+      },
+    },
+    title: { size: 62, weight: 400, leading: 1.0, tracking: -0.01, variation: 'normal' },
+    body: { size: 17.5, leading: 1.64, strong: 600 },
+    colors: { ink: '#1B2A1E', title: '#1E3A24', link: '#732450', accent: '#7D2857', onAccent: '#FFFFFF' },
+    photo: { radius: 6, print: null },
+  },
+
+  /*
    * Afterhours, for late notes and the night after a concert: warm
    * ink-charcoal with the words set straight on it, a Piazzolla title in warm
    * white and Atkinson Hyperlegible Next for easy reading on a dark screen,
-   * with amber links. The only theme with dark chrome.
+   * with amber links.
    */
   {
     id: 'afterhours',
@@ -310,6 +401,60 @@ export const THEMES: readonly Theme[] = [
     body: { size: 18, leading: 1.68, strong: 600 },
     colors: { ink: '#E7E1D7', title: '#F7F3EB', link: '#F0A45C', accent: '#E8944A', onAccent: '#151413' },
     photo: { radius: 6, print: null },
+  },
+
+  /*
+   * Velvet, for heartfelt and dramatic notes after dark: deep aubergine under
+   * a fine static grain, Cormorant Garamond in warm ivory over clean Figtree
+   * body text, accented in soft rose-peach.
+   */
+  {
+    id: 'velvet',
+    mood: 'intimate',
+    chrome: 'dark',
+    ground: { color: '#1D1322', grain: 0.12 },
+    surface: { kind: 'bare' },
+    fonts: {
+      display: {
+        family: 'Cormorant Garamond',
+        query: 'Cormorant+Garamond:wght@600',
+        fallback: SERIF_FALLBACK,
+      },
+      body: {
+        family: 'Figtree',
+        query: 'Figtree:ital,wght@0,400;0,600;1,400;1,600',
+        fallback: SANS_FALLBACK,
+      },
+    },
+    title: { size: 62, weight: 600, leading: 1.0, tracking: -0.014, variation: 'normal' },
+    body: { size: 18, leading: 1.66, strong: 600 },
+    colors: { ink: '#EDE3E9', title: '#FAF2F6', link: '#F3A89C', accent: '#EE9B8E', onAccent: '#1D1322' },
+    photo: { radius: 8, print: null },
+  },
+
+  /*
+   * Tide, for calm reflections and coastal evenings: deep midnight ocean teal
+   * with a wide Syne display title in sea-foam white over literary Lora body
+   * text and bright seafoam accents.
+   */
+  {
+    id: 'tide',
+    mood: 'coastal',
+    chrome: 'dark',
+    ground: { color: '#0F2027', grain: null },
+    surface: { kind: 'bare' },
+    fonts: {
+      display: { family: 'Syne', query: 'Syne:wght@700', fallback: SANS_FALLBACK },
+      body: {
+        family: 'Lora',
+        query: 'Lora:ital,wght@0,400;0,600;1,400;1,600',
+        fallback: SERIF_FALLBACK,
+      },
+    },
+    title: { size: 52, weight: 700, leading: 1.04, tracking: -0.025, variation: 'normal' },
+    body: { size: 18, leading: 1.68, strong: 600 },
+    colors: { ink: '#DCE9EC', title: '#F2F8FA', link: '#5ED6C6', accent: '#52CBB9', onAccent: '#0F2027' },
+    photo: { radius: 8, print: null },
   },
 ];
 

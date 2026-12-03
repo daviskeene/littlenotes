@@ -9,6 +9,7 @@ import type { ThemeId } from '../theme/ids';
 import { ThemeScope } from '../theme/ThemeScope';
 import { ClosedNote } from './ClosedNote';
 import { playOpening, type Point } from './opening';
+import { DEFAULT_OPENING_ID } from './openingIds';
 import { useFontsReady } from '../theme/useFontsReady';
 import './ReadView.css';
 
@@ -121,7 +122,18 @@ export function NoteStage({
     note.scrollIntoView({ block: 'start', behavior: 'instant' });
     if (focusWasInside) sheetRef.current?.focus({ preventScroll: true });
     setLeaving(true);
-    void playOpening({ closed, note, bloomHost, origin }).then(() => setLeaving(false));
+    const controller = new AbortController();
+    void playOpening({
+      closed,
+      note,
+      bloomHost,
+      origin,
+      opening: snapshot?.opening ?? DEFAULT_OPENING_ID,
+      signal: controller.signal,
+    }).then(() => {
+      if (!controller.signal.aborted) setLeaving(false);
+    });
+    return () => controller.abort();
   }, [open]);
 
   // A note opened some other way than the press (a passcode accepted later) still lands with focus on the sheet.
