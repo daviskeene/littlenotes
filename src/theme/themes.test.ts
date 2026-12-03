@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { copy } from '../copy';
 import { contrast, luminance } from './color';
 import { DEFAULT_THEME, getTheme, textGround, THEME_ALIASES, THEME_IDS, THEMES } from './themes';
 import { themeVars } from './vars';
@@ -9,8 +10,12 @@ const TEXT_MIN = 4.5;
 const GRAPHIC_MIN = 3;
 
 describe('theme registry', () => {
-  it('has exactly one theme for every id, and plain is the default', () => {
+  it('has exactly one theme and copy name for every id, and plain is the default', () => {
     expect(THEMES.map((theme) => theme.id).sort()).toEqual([...THEME_IDS].sort());
+    expect(Object.keys(copy.themes).sort()).toEqual([...THEME_IDS].sort());
+    for (const id of THEME_IDS) {
+      expect(copy.themes[id].trim().length, id).toBeGreaterThan(0);
+    }
     expect(DEFAULT_THEME.id).toBe('plain');
   });
 

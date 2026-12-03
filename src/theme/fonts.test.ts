@@ -45,10 +45,24 @@ describe('theme fonts', () => {
     ]);
     expect(families('grove')).toEqual(['Young Serif', 'Literata:ital,wght@0,400;0,600;1,400;1,600']);
     expect(families('liner')).toEqual(['Schibsted Grotesk:wght@700', 'IBM Plex Mono:ital,wght@0,400;0,600;1,400;1,600']);
+    expect(families('sunroom')).toEqual([
+      'Fraunces:opsz,wght@9..144,600',
+      'Plus Jakarta Sans:ital,wght@0,400;0,600;1,400;1,600',
+    ]);
+    expect(families('cobalt')).toEqual([
+      'Bricolage Grotesque:opsz,wght@12..96,700',
+      'DM Sans:ital,wght@0,400;0,600;1,400;1,600',
+    ]);
+    expect(families('matcha')).toEqual(['Instrument Serif', 'Work Sans:ital,wght@0,400;0,600;1,400;1,600']);
     expect(families('afterhours')).toEqual([
       'Piazzolla:opsz,wght@8..30,500',
       'Atkinson Hyperlegible Next:ital,wght@0,400;0,600;1,400;1,600',
     ]);
+    expect(families('velvet')).toEqual([
+      'Cormorant Garamond:wght@600',
+      'Figtree:ital,wght@0,400;0,600;1,400;1,600',
+    ]);
+    expect(families('tide')).toEqual(['Syne:wght@700', 'Lora:ital,wght@0,400;0,600;1,400;1,600']);
   });
 
   it('asks a body face only for the weights the theme draws: regular and its bold', () => {

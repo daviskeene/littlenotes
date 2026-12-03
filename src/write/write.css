@@ -97,8 +97,9 @@
   gap: 12px;
   justify-content: safe center;
   overflow-x: auto;
-  margin: -4px -16px;
-  padding: 4px 16px;
+  overscroll-behavior-x: contain;
+  margin: -6px -16px;
+  padding: 6px 16px;
   scroll-snap-type: x proximity;
   scroll-padding-inline: 16px;
   scrollbar-width: none;
@@ -254,11 +255,18 @@
   text-wrap: pretty;
 }
 
-/* Stickers: the set on a grid of equal cells, each drawing centred and held to the cell. */
+/* Stickers: the set on a grid of equal cells, scrolling vertically when the set exceeds the tray's height. */
 .tray-stickers {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 4px;
+  max-height: min(268px, 40dvh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  margin: -4px -16px;
+  padding: 4px 16px;
+  scroll-padding-block: 6px;
+  scrollbar-width: thin;
 }
 
 .tray-sticker {
@@ -266,7 +274,7 @@
   place-items: center;
   aspect-ratio: 1;
   min-width: 0;
-  padding: 12px;
+  padding: 10px;
   border: 0;
   border-radius: calc(var(--ui-radius-2xl) - 16px);
   background: transparent;
@@ -376,10 +384,11 @@
 
   .tray-stickers {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+    max-height: min(232px, 36dvh);
   }
 
   .tray-sticker {
-    padding: 10px;
+    padding: 9px;
   }
 
   .tray-photo {

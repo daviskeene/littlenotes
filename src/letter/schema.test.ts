@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { JSONContent } from '@tiptap/core';
-import { findBodyProblem } from '../../server/schema';
+import { findBodyProblem, findThemeProblem } from '../../server/schema';
 import { FREE_IMAGE_LIMITS, PHOTO_STICKER_LIMITS, STICKER_IDS, STICKER_LIMITS } from '../core/model';
+import { THEME_IDS } from '../theme/ids';
 import { letterContent, letterSchema } from './extensions';
 
 const HASH = 'a'.repeat(64);
@@ -249,5 +250,20 @@ describe('stickers on photos in a stored body', () => {
     const node = schema.nodeFromJSON(photo([star]).content![0]);
     const spec = node.type.spec.toDOM?.(node) as [string, Record<string, string>];
     expect(JSON.parse(spec[1]['data-stickers'])).toEqual([star]);
+  });
+
+  it('accepts every built-in sticker id on a photo', () => {
+    for (const sticker of STICKER_IDS) {
+      expect(findBodyProblem(photo([{ ...star, sticker }]), new Set([HASH])), sticker).toBeNull();
+    }
+  });
+});
+
+describe('themes on the server', () => {
+  it('accepts every built-in theme id', () => {
+    for (const theme of THEME_IDS) {
+      expect(findThemeProblem(theme), theme).toBeNull();
+    }
+    expect(findThemeProblem('unknown-theme')).not.toBeNull();
   });
 });
