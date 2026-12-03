@@ -259,9 +259,9 @@ export const copy = {
     detach: 'Remove reply link',
     /** Body placeholder in the editor when starting a blank reply note. */
     bodyPrompt: 'Write your reply…',
-    /** Short label in the home gallery for a reply to a named sender. */
+    /** Read by assistive technology on a home gallery card for a reply to a named sender. */
     galleryToFrom: (sender: string) => `Reply to ${sender}`,
-    /** Short label in the home gallery for a reply to an unnamed sender. */
+    /** Read by assistive technology on a home gallery card for a reply to an unnamed sender. */
     galleryAnonymous: 'Reply',
   },
 

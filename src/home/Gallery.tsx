@@ -23,11 +23,9 @@ interface CardProps {
 }
 
 function stateLine(letter: Letter, now: number): string {
-  const base = letter.sent
+  return letter.sent
     ? copy.home.sentState(formatWhen(letter.sent.sentAt, now))
     : copy.home.draftState(formatWhen(letter.updatedAt, now));
-  if (!letter.replyTo) return base;
-  return `${replyGalleryLabel(letter.replyTo)}${copy.reader.footerSeparator}${base}`;
 }
 
 function NoteCard({ letter, now, current, linkRef, onFocus, onKeyDown, onDelete }: CardProps) {
@@ -62,6 +60,8 @@ function NoteCard({ letter, now, current, linkRef, onFocus, onKeyDown, onDelete 
         <span id={titleId} className="sr-only">
           {title}
         </span>
+        {/* The thumbnail shows the reply context but is hidden from assistive technology, so the link names it here. */}
+        {letter.replyTo && <span className="sr-only">{replyGalleryLabel(letter.replyTo)}</span>}
         <span className="card__state">{stateLine(letter, now)}</span>
       </a>
       <IconButton

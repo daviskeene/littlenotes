@@ -352,13 +352,7 @@ export function NoteThumb({ letter }: { letter: Letter }) {
     >
       <MiniSheet surface={surface}>
         {letter.replyTo && (
-          <span className="mini__reply">
-            <span
-              className="reply-dot"
-              style={{ '--reply-dot': getTheme(letter.replyTo.theme).colors.accent } as CSSProperties}
-            />
-            <span className="mini__reply-label">{replyContextLabel(letter.replyTo, 'read')}</span>
-          </span>
+          <span className="mini__reply">{replyContextLabel(letter.replyTo, 'read')}</span>
         )}
         {title && <span className="ws-title">{title}</span>}
         <span className="ws-body">{doc.blocks.map((node, i) => block(node, i, ctx))}</span>

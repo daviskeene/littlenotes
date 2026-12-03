@@ -1,11 +1,10 @@
-import type { CSSProperties, MouseEvent } from 'react';
+import type { MouseEvent } from 'react';
 import { ArrowUpRightIcon } from '@phosphor-icons/react/dist/csr/ArrowUpRight';
 import { XIcon } from '@phosphor-icons/react/dist/csr/X';
 import { copy } from '../copy';
 import type { ReplyRef } from '../core/model';
 import { replyContextLabel } from '../core/reply';
 import { navigate, notePath } from '../core/route';
-import { getTheme } from '../theme/themes';
 
 export interface ReplySlipProps {
   replyTo: ReplyRef;
@@ -19,14 +18,12 @@ export interface ReplySlipProps {
 
 /**
  * Compact context slip drawn above a reply note's title, naming the note it
- * replies to with a colour swatch from that note's theme and linking back to
- * it. Shared by the reader (`LetterBody`) and the editor (`LetterEditor`).
+ * replies to and linking back to it. Shared by the reader (`LetterBody`) and the editor (`LetterEditor`).
  */
 export function ReplySlip({ replyTo, mode, interactive = true, onRemove }: ReplySlipProps) {
   const href = notePath(replyTo.remoteId);
   const label = replyContextLabel(replyTo, mode);
   const title = replyTo.title.trim();
-  const swatch = getTheme(replyTo.theme).colors.accent;
 
   const onReadClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!interactive) {
@@ -40,7 +37,6 @@ export function ReplySlip({ replyTo, mode, interactive = true, onRemove }: Reply
 
   const linkContent = (
     <>
-      <span className="reply-dot" style={{ '--reply-dot': swatch } as CSSProperties} aria-hidden="true" />
       <span className="reply-slip__text">
         <span className="reply-slip__label">{label}</span>
         {title && (

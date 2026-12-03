@@ -2,7 +2,6 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { copy } from '../copy';
 import type { AssetRef, AssetResolver, ReplyRef } from '../core/model';
 import { replyContextLabel } from '../core/reply';
-import { getTheme } from '../theme/themes';
 import { formatSentDate } from './sentDate';
 
 export interface ClosedNoteProps {
@@ -59,14 +58,7 @@ export function ClosedNote({ from, sentAt, replyTo, photos, resolveAsset, action
       <h1 className="rd-card__from">{name ? copy.reader.closedSentBy(name) : copy.reader.closedSentAnonymous}</h1>
       {sentAt !== null && <p className="rd-card__date">{copy.reader.closedSentDate(formatSentDate(sentAt))}</p>}
       {replyTo && (
-        <p className="rd-card__reply">
-          <span
-            className="reply-dot"
-            style={{ '--reply-dot': getTheme(replyTo.theme).colors.accent } as CSSProperties}
-            aria-hidden="true"
-          />
-          <span className="rd-card__reply-text">{replyContextLabel(replyTo, 'read')}</span>
-        </p>
+        <p className="rd-card__reply">{replyContextLabel(replyTo, 'read')}</p>
       )}
       <div className="rd-card__action">{action}</div>
     </div>

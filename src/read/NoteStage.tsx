@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { ArrowBendUpLeftIcon } from '@phosphor-icons/react/dist/csr/ArrowBendUpLeft';
 import { copy } from '../copy';
 import type { AssetResolver, LetterSnapshot } from '../core/model';
 import { navigate } from '../core/route';
@@ -193,8 +192,7 @@ export function NoteStage({
                 aria-busy={replying || undefined}
                 onClick={onReply}
               >
-                <ArrowBendUpLeftIcon className="rd-reply__icon" />
-                <span>{copy.reply.action}</span>
+                {copy.reply.action}
               </button>
             </div>
           )}
