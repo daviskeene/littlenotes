@@ -245,7 +245,7 @@ export const copy = {
   },
 
   snippet: {
-    /** Action shown in the selection popover and note footer to open the snippet creator. */
+    /** Action shown in the selection popover to open the snippet creator. */
     trigger: 'Share snippet',
     /** Accessible name for the floating bar that offers to share the selected text. */
     selectionToolbarLabel: 'Share selected text',

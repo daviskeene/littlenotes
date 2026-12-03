@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import { QuotesIcon } from '@phosphor-icons/react/dist/csr/Quotes';
 import { copy } from '../copy';
 import type { AssetResolver, LetterSnapshot } from '../core/model';
 import { navigate } from '../core/route';
@@ -89,9 +88,9 @@ export function NoteStage({
 }: NoteStageProps) {
   const fontsReady = useFontsReady(theme);
   const [leaving, setLeaving] = useState(false);
-  const [snippetModal, setSnippetModal] = useState<{ open: boolean; selection: string | null }>({
+  const [snippetModal, setSnippetModal] = useState<{ open: boolean; selection: string }>({
     open: false,
-    selection: null,
+    selection: '',
   });
   const noteRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
@@ -162,7 +161,7 @@ export function NoteStage({
   );
 
   useEffect(() => {
-    if (!snippetEnabled) setSnippetModal({ open: false, selection: null });
+    if (!snippetEnabled) setSnippetModal({ open: false, selection: '' });
   }, [snippetEnabled]);
 
   const invite = (
@@ -201,21 +200,6 @@ export function NoteStage({
           )}
           {open && snapshot && (
             <footer className="rd-colophon">
-              {snippetEnabled && (
-                <>
-                  <button
-                    type="button"
-                    className="rd-colophon__share"
-                    onClick={() => setSnippetModal({ open: true, selection: null })}
-                  >
-                    <QuotesIcon size={13} />
-                    <span>{copy.snippet.trigger}</span>
-                  </button>
-                  <span className="rd-colophon__dot" aria-hidden="true">
-                    {copy.reader.footerSeparator}
-                  </span>
-                </>
-              )}
               {invite}
               {preview && (
                 <>
@@ -243,7 +227,7 @@ export function NoteStage({
             theme={theme}
             initialSelection={snippetModal.selection}
             open={snippetModal.open}
-            onClose={() => setSnippetModal({ open: false, selection: null })}
+            onClose={() => setSnippetModal({ open: false, selection: '' })}
           />
         )}
 

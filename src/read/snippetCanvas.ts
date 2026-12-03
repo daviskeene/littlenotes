@@ -93,31 +93,52 @@ function grainTile(): HTMLCanvasElement | null {
   return tile;
 }
 
-/** Draws the Little Notes two-sheet mark in pure Canvas 2D paths, matching `NotesIcon`. */
+/**
+ * Draws the app's mark (the two sheets with an N cut from the front one, as in
+ * `public/favicon.svg` and the shell's wordmark) at `size` layout units, in
+ * `color`. The cut-outs need `destination-out`, so the mark is composed on its
+ * own layer at the target's device-pixel size and copied onto whole device
+ * pixels, which keeps its edges as sharp as the type beside it.
+ */
 function drawLittleNotesMark(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string): void {
-  const s = size / 256;
+  const t = ctx.getTransform();
+  const scale = Math.hypot(t.a, t.b);
+  const px = Math.max(1, Math.round(size * scale));
+  const layer = document.createElement('canvas');
+  layer.width = px;
+  layer.height = px;
+  const mark = layer.getContext('2d');
+  if (!mark) return;
+
+  // The mark is drawn in its 64-unit viewBox.
+  mark.scale(px / 64, px / 64);
+  mark.fillStyle = color;
+
+  // The back sheet, with the front sheet and a gap around it cut away.
+  roundedRectPath(mark, 7, 6, 34, 38, 9);
+  mark.fill();
+  mark.globalCompositeOperation = 'destination-out';
+  roundedRectPath(mark, 18.5, 14.5, 41, 45, 11.5);
+  mark.fill();
+
+  // The front sheet, with the N cut from it.
+  mark.globalCompositeOperation = 'source-over';
+  roundedRectPath(mark, 22, 18, 34, 38, 9);
+  mark.fill();
+  mark.globalCompositeOperation = 'destination-out';
+  mark.beginPath();
+  mark.moveTo(32, 46);
+  mark.lineTo(32, 28.5);
+  mark.lineTo(46, 45.5);
+  mark.lineTo(46, 28);
+  mark.lineWidth = 4.6;
+  mark.lineCap = 'round';
+  mark.lineJoin = 'round';
+  mark.stroke();
+
   ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(s, s);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 24;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  // Back sheet outline peeking behind the front sheet.
-  ctx.beginPath();
-  ctx.moveTo(156, 66);
-  ctx.arcTo(156, 36, 126, 36, 30);
-  ctx.lineTo(66, 36);
-  ctx.arcTo(36, 36, 36, 66, 30);
-  ctx.lineTo(36, 142);
-  ctx.arcTo(36, 172, 66, 172, 30);
-  ctx.lineTo(68, 172);
-  ctx.stroke();
-
-  // Front sheet rounded rect.
-  roundedRectPath(ctx, 100, 96, 120, 124, 30);
-  ctx.stroke();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(layer, Math.round(t.a * x + t.c * y + t.e), Math.round(t.b * x + t.d * y + t.f));
   ctx.restore();
 }
 
@@ -317,9 +338,12 @@ export function drawSnippetToCanvas(canvas: HTMLCanvasElement, options: RenderSn
   ctx.fillStyle = footer.ruleColor;
   ctx.fillRect(footer.x, footer.ruleY, footer.width, 1);
 
-  const markSize = format === 'wide' ? 14 : 15;
-  const markGap = 6;
-  drawLittleNotesMark(ctx, footer.x, footer.baselineY - markSize + 2.5, markSize, footer.wordmarkColor);
+  // Same proportions as the shell's wordmark: the mark is about 1.45 times the type size, sits
+  // 0.45em from it, and shares a centre line with the word's capitals.
+  const markSize = Math.round(footer.wordmarkSize * 1.45);
+  const markGap = Math.round(footer.wordmarkSize * 0.45);
+  const markCentreY = footer.baselineY - footer.wordmarkSize * 0.35;
+  drawLittleNotesMark(ctx, footer.x, markCentreY - markSize / 2, markSize, footer.wordmarkColor);
 
   ctx.fillStyle = footer.wordmarkColor;
   ctx.font = `700 ${footer.wordmarkSize}px ${UI_FONT_FAMILY}`;

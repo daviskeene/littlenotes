@@ -402,8 +402,7 @@
 }
 
 /* The name is a link, in the line's own ink at full strength, underlined. */
-.rd-colophon a,
-.rd-colophon__share {
+.rd-colophon a {
   border-radius: 3px;
   color: var(--note-on-backdrop);
   font-weight: var(--ui-weight-medium);
@@ -414,38 +413,13 @@
   transition: text-decoration-color var(--ui-dur-fast) var(--ui-ease-out);
 }
 
-.rd-colophon__share {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  background: none;
-  text-decoration: none;
-}
-
-.rd-colophon__share span {
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
-  text-decoration-thickness: 0.08em;
-  text-underline-offset: 0.18em;
-  transition: text-decoration-color var(--ui-dur-fast) var(--ui-ease-out);
-}
-
-.rd-colophon__share svg {
-  flex: none;
-  opacity: 0.85;
-}
-
-.rd-colophon a:focus-visible,
-.rd-colophon__share:focus-visible {
+.rd-colophon a:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .rd-colophon a:hover,
-  .rd-colophon__share:hover span {
+  .rd-colophon a:hover {
     text-decoration-color: currentColor;
   }
 }
@@ -485,7 +459,6 @@
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    row-gap: 4px;
     line-height: 1.35;
   }
 
@@ -493,13 +466,9 @@
     display: none;
   }
 
-  /* The line with a song's credit is two rows tall here (three when Share snippet is also shown). */
+  /* The line with a song's credit is two rows tall here. */
   .rd-dock {
     bottom: calc(12px + 33px + 8px + env(safe-area-inset-bottom));
-  }
-
-  .rd:has(.rd-colophon__share) .rd-dock {
-    bottom: calc(12px + 54px + 8px + env(safe-area-inset-bottom));
   }
 }
 
@@ -528,11 +497,6 @@
     display: inline-block;
     padding: 8px 4px;
     margin: -8px -4px;
-  }
-
-  .rd-colophon__share {
-    padding: 8px 6px;
-    margin: -8px -6px;
   }
 }
 
@@ -570,6 +534,7 @@
   letter-spacing: var(--ui-track-body);
   line-height: 1;
   white-space: nowrap;
+  touch-action: manipulation;
   transition:
     background-color var(--ui-dur-fast) ease,
     transform var(--ui-dur-press) var(--ui-ease-out);

@@ -25,6 +25,16 @@ interface PopoverState {
 const CLOSED: PopoverState = { open: false, text: '', x: 0, top: 0, bottom: 0 };
 const EDGE_PX = 12;
 const OFFSET_PX = 10;
+/**
+ * How long the pill stays up after a press on it ends. A tap on a phone can
+ * collapse the selection before the tap's `click` arrives, so the pill holds
+ * the text it was offering until the click lands or this time runs out.
+ */
+const PRESS_GRACE_MS = 600;
+
+/** Elements whose text a reader sees as its own paragraph, or as its own line. */
+const PARAGRAPH_TAGS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'PRE', 'UL', 'OL', 'FIGURE']);
+const LINE_TAGS = new Set(['LI', 'DIV']);
 
 function prefersBelow(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
@@ -40,20 +50,59 @@ function isNodeInside(root: HTMLElement, node: Node | null): boolean {
 }
 
 /**
+ * The text of `node` with the breaks a reader sees in it: a blank line between
+ * paragraphs and a newline between list items and at each `<br>`, which
+ * `sanitizeSelectionText` then tidies.
+ */
+function readableText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+  if (node.nodeName === 'BR') return '\n';
+  let inner = '';
+  for (const child of Array.from(node.childNodes)) inner += readableText(child);
+  if (PARAGRAPH_TAGS.has(node.nodeName)) return `\n\n${inner}\n\n`;
+  if (LINE_TAGS.has(node.nodeName)) return `\n${inner}\n`;
+  return inner;
+}
+
+/**
+ * The part of `range` inside the note's body, leaving out its title and
+ * signature, which the snippet card draws on its own. Null when the range
+ * holds none of the body.
+ */
+function bodyRange(range: Range, sheet: HTMLElement): Range | null {
+  const body = sheet.querySelector('.ws-body');
+  if (!body || !range.intersectsNode(body)) return null;
+  const bounds = document.createRange();
+  bounds.selectNodeContents(body);
+  const clipped = range.cloneRange();
+  if (clipped.compareBoundaryPoints(Range.START_TO_START, bounds) < 0) {
+    clipped.setStart(bounds.startContainer, bounds.startOffset);
+  }
+  if (clipped.compareBoundaryPoints(Range.END_TO_END, bounds) > 0) {
+    clipped.setEnd(bounds.endContainer, bounds.endOffset);
+  }
+  return clipped.collapsed ? null : clipped;
+}
+
+/**
  * Floating pill near text the reader highlights inside an open `link` note's
  * `.rd-sheet`, styled in the note's chrome tone. Clicking it opens the Share
- * Snippet modal pre-filled with that selection.
+ * Snippet modal pre-filled with the body text of that selection.
  */
 export function SelectionSharePopover({ sheetRef, suspended, onShare }: SelectionSharePopoverProps) {
   const [popover, setPopover] = useState<PopoverState>(CLOSED);
   const pillRef = useRef<HTMLDivElement>(null);
   const draggingRef = useRef(false);
+  /** True from a press on the pill until its click, or until `PRESS_GRACE_MS` after the press ends. */
+  const pressingRef = useRef(false);
+  const pressTimer = useRef<number | undefined>(undefined);
 
   const sync = useCallback(() => {
     if (suspended || draggingRef.current) {
       setPopover((prev) => (prev.open ? CLOSED : prev));
       return;
     }
+    if (pressingRef.current) return;
 
     const sheet = sheetRef.current;
     const selection = window.getSelection();
@@ -62,14 +111,15 @@ export function SelectionSharePopover({ sheetRef, suspended, onShare }: Selectio
       return;
     }
 
-    const range = selection.getRangeAt(0);
-    if (!isNodeInside(sheet, range.startContainer) || !isNodeInside(sheet, range.endContainer)) {
+    const selected = selection.getRangeAt(0);
+    if (!isNodeInside(sheet, selected.startContainer) || !isNodeInside(sheet, selected.endContainer)) {
       setPopover((prev) => (prev.open ? CLOSED : prev));
       return;
     }
 
-    const raw = selection.toString();
-    if (!isShareableSelection(raw)) {
+    const range = bodyRange(selected, sheet);
+    const raw = range ? readableText(range.cloneContents()) : '';
+    if (!range || !isShareableSelection(raw)) {
       setPopover((prev) => (prev.open ? CLOSED : prev));
       return;
     }
@@ -122,6 +172,13 @@ export function SelectionSharePopover({ sheetRef, suspended, onShare }: Selectio
     };
 
     const onPointerUp = () => {
+      if (pressingRef.current) {
+        window.clearTimeout(pressTimer.current);
+        pressTimer.current = window.setTimeout(() => {
+          pressingRef.current = false;
+          scheduleSync();
+        }, PRESS_GRACE_MS);
+      }
       if (!draggingRef.current) return;
       draggingRef.current = false;
       scheduleSync();
@@ -139,6 +196,8 @@ export function SelectionSharePopover({ sheetRef, suspended, onShare }: Selectio
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      window.clearTimeout(pressTimer.current);
+      pressingRef.current = false;
       document.removeEventListener('selectionchange', scheduleSync);
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('pointerup', onPointerUp);
@@ -183,8 +242,17 @@ export function SelectionSharePopover({ sheetRef, suspended, onShare }: Selectio
       <button
         type="button"
         className="rd-snippet-pill__btn"
+        // Keeps the selection and focus where they are on a mouse press, and holds the pill and its
+        // text through a tap that collapses the selection before the click arrives.
+        onPointerDown={(event) => {
+          event.preventDefault();
+          window.clearTimeout(pressTimer.current);
+          pressingRef.current = true;
+        }}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => {
+          window.clearTimeout(pressTimer.current);
+          pressingRef.current = false;
           const text = popover.text;
           setPopover(CLOSED);
           onShare(text);

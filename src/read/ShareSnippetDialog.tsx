@@ -36,8 +36,8 @@ import './ShareSnippetDialog.css';
 export interface ShareSnippetDialogProps {
   snapshot: LetterSnapshot;
   theme: ThemeId;
-  /** Highlighted text from the note, or null when opened from the footer action. */
-  initialSelection: string | null;
+  /** The body text the reader highlighted on the note. */
+  initialSelection: string;
   open: boolean;
   onClose: () => void;
 }
@@ -67,7 +67,7 @@ function ShareSnippetSheet({ snapshot, theme, initialSelection, onClose }: Omit<
   const themeObj = getTheme(theme);
 
   const cleanSelection = useMemo(
-    () => (initialSelection ? sanitizeSelectionText(initialSelection) : ''),
+    () => sanitizeSelectionText(initialSelection),
     [initialSelection],
   );
   const cleanTitle = useMemo(() => sanitizeSelectionText(snapshot.title), [snapshot.title]);
