@@ -268,12 +268,6 @@ export const copy = {
       story: 'Story',
       wide: 'Wide',
     },
-    /** Heading above the list of selectable excerpts from the note. */
-    excerptLabel: 'Excerpt',
-    /** Option representing the text the reader highlighted on the note. */
-    selectedText: 'Selected text',
-    /** Option representing every text block in a short note. */
-    fullNote: 'Full note',
     /** Toggle to show or hide the note’s title on the card. */
     includeTitle: 'Include title',
     /** Toggle to show or hide the sender’s name on the card. */

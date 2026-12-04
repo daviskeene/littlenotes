@@ -2,27 +2,36 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { QuotesIcon } from '@phosphor-icons/react/dist/csr/Quotes';
 import { copy } from '../copy';
 import { ICON_SIZE } from '../ui/icons';
-import { isShareableSelection, sanitizeSelectionText } from './snippet';
+import {
+  isShareableSelection,
+  plainTextOfRuns,
+  sameMarks,
+  sanitizeSelectionRuns,
+  type SnippetMarks,
+  type SnippetRun,
+  type SnippetSelection,
+} from './snippet';
 
 export interface SelectionSharePopoverProps {
   /** The open note's `.rd-sheet` element; selections outside it are ignored. */
   sheetRef: RefObject<HTMLElement | null>;
   /** True while the snippet dialog is open so the pill stays hidden behind it. */
   suspended: boolean;
-  /** Opens the snippet dialog pre-populated with the reader's selected text. */
-  onShare: (selectedText: string) => void;
+  /** Opens the snippet dialog pre-populated with the reader's selected text and inline formatting. */
+  onShare: (selection: SnippetSelection) => void;
 }
 
 interface PopoverState {
   open: boolean;
-  text: string;
+  selection: SnippetSelection;
   /** Viewport coordinates of the selection's bounding box. */
   x: number;
   top: number;
   bottom: number;
 }
 
-const CLOSED: PopoverState = { open: false, text: '', x: 0, top: 0, bottom: 0 };
+const EMPTY_SELECTION: SnippetSelection = { text: '', runs: [], isQuote: false };
+const CLOSED: PopoverState = { open: false, selection: EMPTY_SELECTION, x: 0, top: 0, bottom: 0 };
 const EDGE_PX = 12;
 const OFFSET_PX = 10;
 /**
@@ -35,13 +44,30 @@ const PRESS_GRACE_MS = 600;
 /** Elements whose text a reader sees as its own paragraph, or as its own line. */
 const PARAGRAPH_TAGS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'PRE', 'UL', 'OL', 'FIGURE']);
 const LINE_TAGS = new Set(['LI', 'DIV']);
+const SKIP_TAGS = new Set(['SVG', 'BUTTON', 'IFRAME', 'IMG']);
 
 function prefersBelow(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 }
 
+function sameRuns(a: readonly SnippetRun[], b: readonly SnippetRun[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i].text !== b[i].text || !sameMarks(a[i].marks, b[i].marks)) return false;
+  }
+  return true;
+}
+
 function samePopover(a: PopoverState, b: PopoverState): boolean {
-  return a.open === b.open && a.text === b.text && a.x === b.x && a.top === b.top && a.bottom === b.bottom;
+  return (
+    a.open === b.open &&
+    a.x === b.x &&
+    a.top === b.top &&
+    a.bottom === b.bottom &&
+    a.selection.text === b.selection.text &&
+    a.selection.isQuote === b.selection.isQuote &&
+    sameRuns(a.selection.runs, b.selection.runs)
+  );
 }
 
 function isNodeInside(root: HTMLElement, node: Node | null): boolean {
@@ -49,19 +75,77 @@ function isNodeInside(root: HTMLElement, node: Node | null): boolean {
   return root.contains(node.nodeType === Node.TEXT_NODE ? node.parentNode : node);
 }
 
+/** Applies inline formatting tags (bold, italic, underline, strikethrough); links and list markers are intentionally ignored. */
+function applyTagMark(marks: SnippetMarks | undefined, tagName: string): SnippetMarks | undefined {
+  if (tagName === 'STRONG' || tagName === 'B') return { ...marks, bold: true };
+  if (tagName === 'EM' || tagName === 'I') return { ...marks, italic: true };
+  if (tagName === 'U') return { ...marks, underline: true };
+  if (tagName === 'S' || tagName === 'DEL' || tagName === 'STRIKE') return { ...marks, strike: true };
+  return marks;
+}
+
+/** Collects inline marks and blockquote context inherited from ancestors above `range.commonAncestorContainer`. */
+function inheritedContext(node: Node, stopAt: Element): { marks: SnippetMarks | undefined; isQuote: boolean } {
+  let marks: SnippetMarks | undefined;
+  let isQuote = false;
+  let current: Node | null = node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
+  while (current && current !== stopAt) {
+    if (current.nodeType === Node.ELEMENT_NODE) {
+      const tag = current.nodeName.toUpperCase();
+      marks = applyTagMark(marks, tag);
+      if (tag === 'BLOCKQUOTE') isQuote = true;
+    }
+    current = current.parentNode;
+  }
+  return { marks, isQuote };
+}
+
+/** Walks a cloned DOM fragment and emits styled text runs with paragraph/line breaks. */
+function collectRuns(node: Node, marks: SnippetMarks | undefined, out: SnippetRun[]): void {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const text = node.textContent ?? '';
+    if (text) out.push(marks ? { text, marks } : { text });
+    return;
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE && node.nodeType !== Node.DOCUMENT_FRAGMENT_NODE) return;
+
+  const tag = node.nodeName.toUpperCase();
+  if (tag === 'BR') {
+    out.push({ text: '\n' });
+    return;
+  }
+  if (SKIP_TAGS.has(tag)) return;
+
+  const nextMarks = node.nodeType === Node.ELEMENT_NODE ? applyTagMark(marks, tag) : marks;
+  const isPara = PARAGRAPH_TAGS.has(tag);
+  const isLine = LINE_TAGS.has(tag);
+
+  if (isPara) out.push({ text: '\n\n' });
+  else if (isLine) out.push({ text: '\n' });
+
+  for (const child of Array.from(node.childNodes)) {
+    collectRuns(child, nextMarks, out);
+  }
+
+  if (isPara) out.push({ text: '\n\n' });
+  else if (isLine) out.push({ text: '\n' });
+}
+
 /**
- * The text of `node` with the breaks a reader sees in it: a blank line between
- * paragraphs and a newline between list items and at each `<br>`, which
- * `sanitizeSelectionText` then tidies.
+ * Extracts sanitized inline runs (preserving bold, italic, underline, and
+ * strikethrough, while ignoring links and list bullets) from a DOM `Range`
+ * inside `body`.
  */
-function readableText(node: Node): string {
-  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
-  if (node.nodeName === 'BR') return '\n';
-  let inner = '';
-  for (const child of Array.from(node.childNodes)) inner += readableText(child);
-  if (PARAGRAPH_TAGS.has(node.nodeName)) return `\n\n${inner}\n\n`;
-  if (LINE_TAGS.has(node.nodeName)) return `\n${inner}\n`;
-  return inner;
+export function extractSelectionFromRange(range: Range, body: Element): SnippetSelection {
+  const { marks, isQuote } = inheritedContext(range.commonAncestorContainer, body);
+  const rawRuns: SnippetRun[] = [];
+  collectRuns(range.cloneContents(), marks, rawRuns);
+  const runs = sanitizeSelectionRuns(rawRuns);
+  return {
+    text: plainTextOfRuns(runs),
+    runs,
+    isQuote,
+  };
 }
 
 /**
@@ -69,7 +153,7 @@ function readableText(node: Node): string {
  * signature, which the snippet card draws on its own. Null when the range
  * holds none of the body.
  */
-function bodyRange(range: Range, sheet: HTMLElement): Range | null {
+function bodyRange(range: Range, sheet: HTMLElement): { range: Range; body: Element } | null {
   const body = sheet.querySelector('.ws-body');
   if (!body || !range.intersectsNode(body)) return null;
   const bounds = document.createRange();
@@ -81,7 +165,7 @@ function bodyRange(range: Range, sheet: HTMLElement): Range | null {
   if (clipped.compareBoundaryPoints(Range.END_TO_END, bounds) > 0) {
     clipped.setEnd(bounds.endContainer, bounds.endOffset);
   }
-  return clipped.collapsed ? null : clipped;
+  return clipped.collapsed ? null : { range: clipped, body };
 }
 
 /**
@@ -117,16 +201,16 @@ export function SelectionSharePopover({ sheetRef, suspended, onShare }: Selectio
       return;
     }
 
-    const range = bodyRange(selected, sheet);
-    const raw = range ? readableText(range.cloneContents()) : '';
-    if (!range || !isShareableSelection(raw)) {
+    const clipped = bodyRange(selected, sheet);
+    const extracted = clipped ? extractSelectionFromRange(clipped.range, clipped.body) : null;
+    if (!clipped || !extracted || !isShareableSelection(extracted.text)) {
       setPopover((prev) => (prev.open ? CLOSED : prev));
       return;
     }
 
-    let rect = range.getBoundingClientRect();
+    let rect = clipped.range.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) {
-      const first = range.getClientRects()[0];
+      const first = clipped.range.getClientRects()[0];
       if (!first) {
         setPopover((prev) => (prev.open ? CLOSED : prev));
         return;
@@ -142,7 +226,7 @@ export function SelectionSharePopover({ sheetRef, suspended, onShare }: Selectio
 
     const next: PopoverState = {
       open: true,
-      text: sanitizeSelectionText(raw),
+      selection: extracted,
       x: Math.round(rect.left + rect.width / 2),
       top: Math.round(rect.top),
       bottom: Math.round(rect.bottom),
@@ -253,9 +337,9 @@ export function SelectionSharePopover({ sheetRef, suspended, onShare }: Selectio
         onClick={() => {
           window.clearTimeout(pressTimer.current);
           pressingRef.current = false;
-          const text = popover.text;
+          const nextSelection = popover.selection;
           setPopover(CLOSED);
-          onShare(text);
+          onShare(nextSelection);
         }}
       >
         <QuotesIcon size={ICON_SIZE.sm} />

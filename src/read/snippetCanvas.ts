@@ -2,7 +2,14 @@ import { copy } from '../copy';
 import { mix, withAlpha } from '../theme/color';
 import { waitForThemeFonts } from '../theme/fonts';
 import type { Theme, ThemeFont } from '../theme/themes';
-import { computeSnippetLayout, SNIPPET_FORMATS, type SnippetFormat, type SnippetLayout } from './snippet';
+import {
+  computeSnippetLayout,
+  SNIPPET_FORMATS,
+  type SnippetFormat,
+  type SnippetLayout,
+  type SnippetMarks,
+  type SnippetRun,
+} from './snippet';
 
 /**
  * Pure client-side Canvas 2D renderer for Note Snippet Cards.
@@ -18,6 +25,7 @@ export interface RenderSnippetOptions {
   theme: Theme;
   format: SnippetFormat;
   excerpt: string;
+  excerptRuns?: readonly SnippetRun[];
   title: string;
   from: string;
   includeTitle: boolean;
@@ -25,8 +33,12 @@ export interface RenderSnippetOptions {
   isQuote?: boolean;
 }
 
-function buildFont(font: ThemeFont, weight: number, sizePx: number): string {
-  return `${weight} ${sizePx}px "${font.family}", ${font.fallback}`;
+function buildFont(font: ThemeFont, weight: number, sizePx: number, italic = false): string {
+  return `${italic ? 'italic ' : ''}${weight} ${sizePx}px "${font.family}", ${font.fallback}`;
+}
+
+function buildBodyFont(theme: Theme, sizePx: number, marks?: SnippetMarks): string {
+  return buildFont(theme.fonts.body, marks?.bold ? theme.body.strong : 400, sizePx, Boolean(marks?.italic));
 }
 
 /** Sets `ctx.letterSpacing` when supported by the browser (Chrome 99+, Safari 17.2+, Firefox 116+). */
@@ -144,16 +156,28 @@ function drawLittleNotesMark(ctx: CanvasRenderingContext2D, x: number, y: number
 
 /**
  * Waits for the note's theme fonts and the bundled Allo wordmark font so
- * Canvas 2D measures and draws with the exact faces of the note.
+ * Canvas 2D measures and draws with the exact faces of the note, including
+ * bold and italic variants when the selected runs use them.
  */
-export async function ensureSnippetFonts(theme: Theme): Promise<void> {
+export async function ensureSnippetFonts(theme: Theme, runs?: readonly SnippetRun[]): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts) return;
-  const loadAllo = Promise.all([
+  const loads: Promise<unknown>[] = [
     document.fonts.load(`700 16px "Allo"`),
     document.fonts.load(`400 16px "Allo"`),
-  ]).catch(() => undefined);
+  ];
 
-  const ready = Promise.all([waitForThemeFonts(theme.id, FONT_READY_TIMEOUT_MS), loadAllo, document.fonts.ready]).then(
+  const bodyFamily = theme.fonts.body.family;
+  const hasBold = Boolean(runs?.some((r) => r.marks?.bold));
+  const hasItalic = Boolean(runs?.some((r) => r.marks?.italic));
+  const hasBoldItalic = Boolean(runs?.some((r) => r.marks?.bold && r.marks?.italic));
+
+  if (hasBold) loads.push(document.fonts.load(`${theme.body.strong} 16px "${bodyFamily}"`));
+  if (hasItalic) loads.push(document.fonts.load(`italic 400 16px "${bodyFamily}"`));
+  if (hasBoldItalic) loads.push(document.fonts.load(`italic ${theme.body.strong} 16px "${bodyFamily}"`));
+
+  const loadFaces = Promise.all(loads).catch(() => undefined);
+
+  const ready = Promise.all([waitForThemeFonts(theme.id, FONT_READY_TIMEOUT_MS), loadFaces, document.fonts.ready]).then(
     () => undefined,
   );
 
@@ -195,8 +219,8 @@ export function drawSnippetToCanvas(canvas: HTMLCanvasElement, options: RenderSn
     return ctx.measureText(text).width;
   };
 
-  const measureBody = (text: string, fontSize: number): number => {
-    ctx.font = buildFont(theme.fonts.body, 400, fontSize);
+  const measureBody = (text: string, fontSize: number, marks?: SnippetMarks): number => {
+    ctx.font = buildBodyFont(theme, fontSize, marks);
     setLetterSpacing(ctx, '0px');
     return ctx.measureText(text).width;
   };
@@ -205,6 +229,7 @@ export function drawSnippetToCanvas(canvas: HTMLCanvasElement, options: RenderSn
     theme,
     format,
     excerpt: options.excerpt,
+    excerptRuns: options.excerptRuns,
     title: options.title,
     from: options.from,
     includeTitle: options.includeTitle,
@@ -309,19 +334,40 @@ export function drawSnippetToCanvas(canvas: HTMLCanvasElement, options: RenderSn
     ctx.fill();
   }
 
-  // 7. Snippet body text.
-  ctx.fillStyle = theme.colors.ink;
-  ctx.font = buildFont(theme.fonts.body, 400, layout.body.fontSize);
+  // 7. Snippet body text (preserving inline bold, italic, underline, and strikethrough).
   setLetterSpacing(ctx, '0px');
   const paragraphGap = Math.round(layout.body.lineHeight * 0.45);
+  const lineThickness = Math.max(1, layout.body.fontSize * 0.062);
+  const underlineOffset = Math.round(layout.body.fontSize * 0.14);
+  const strikeOffset = -Math.round(layout.body.fontSize * 0.29);
+  const underlineColor = withAlpha(theme.colors.ink, 0.72);
+  const strikeColor = withAlpha(theme.colors.ink, 0.85);
   let bodyBaseline = layout.body.y + Math.round(layout.body.fontSize * 0.86);
-  for (const line of layout.body.lines) {
-    if (line === '') {
+
+  for (const styledLine of layout.body.styledLines) {
+    if (styledLine.length === 0) {
       bodyBaseline += paragraphGap;
-    } else {
-      ctx.fillText(line, layout.body.x, bodyBaseline);
-      bodyBaseline += layout.body.lineHeight;
+      continue;
     }
+    let cursorX = layout.body.x;
+    for (const run of styledLine) {
+      ctx.font = buildBodyFont(theme, layout.body.fontSize, run.marks);
+      ctx.fillStyle = theme.colors.ink;
+      ctx.fillText(run.text, cursorX, bodyBaseline);
+      const runWidth = ctx.measureText(run.text).width;
+
+      if (run.marks?.underline) {
+        ctx.fillStyle = underlineColor;
+        ctx.fillRect(cursorX, bodyBaseline + underlineOffset, runWidth, lineThickness);
+      }
+      if (run.marks?.strike) {
+        ctx.fillStyle = strikeColor;
+        ctx.fillRect(cursorX, bodyBaseline + strikeOffset, runWidth, lineThickness);
+      }
+
+      cursorX += runWidth;
+    }
+    bodyBaseline += layout.body.lineHeight;
   }
 
   // 8. Optional sender attribution.
