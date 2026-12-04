@@ -8,6 +8,7 @@ import {
   canShareSnippet,
   chooseBodyFontSize,
   clampLines,
+  clampStyledLines,
   combineSnippetBlocks,
   computeSnippetLayout,
   extractSnippetBlocks,
@@ -15,10 +16,16 @@ import {
   isShareableSelection,
   MAX_SNIPPET_CHARS,
   measureWrappedHeight,
+  plainTextOfRuns,
+  planSnippetActions,
+  sanitizeSelectionRuns,
   sanitizeSelectionText,
   SNIPPET_FORMAT_ORDER,
   SNIPPET_FORMATS,
+  wrapStyledRuns,
   wrapText,
+  type SnippetMarks,
+  type SnippetRun,
 } from './snippet';
 
 const sampleBody: JSONContent = {
@@ -380,5 +387,124 @@ describe('computeSnippetLayout', () => {
     expect(titleOnly.title).toBeNull();
     expect(titleOnly.from).toBeNull();
     expect(titleOnly.body.lines).toEqual(['Happy birthday!']);
+  });
+
+  it('preserves inline bold, italic, underline, and strikethrough runs through layout', () => {
+    const theme = getTheme('plain');
+    const runs: SnippetRun[] = [
+      { text: "That being said, " },
+      { text: "I'm A-Okay.", marks: { bold: true } },
+      { text: ' Businesses like ' },
+      { text: 'ours', marks: { strike: true } },
+      { text: ' ' },
+      { text: 'these', marks: { italic: true, underline: true } },
+      { text: '.' },
+    ];
+    const seenMarks: (SnippetMarks | undefined)[] = [];
+    const layout = computeSnippetLayout({
+      theme,
+      format: 'card',
+      excerpt: plainTextOfRuns(runs),
+      excerptRuns: runs,
+      title: 'To my colleagues',
+      from: 'Davis Keene',
+      includeTitle: true,
+      includeFrom: true,
+      measureTitle: fakeMeasure,
+      measureBody: (text, fontSize, marks) => {
+        seenMarks.push(marks);
+        return fakeMeasure(text, fontSize) * (marks?.bold ? 1.06 : 1);
+      },
+    });
+
+    const flatRuns = layout.body.styledLines.flat();
+    expect(flatRuns.some((r) => r.marks?.bold && r.text.includes("I'm"))).toBe(true);
+    expect(flatRuns.some((r) => r.marks?.strike && r.text === 'ours')).toBe(true);
+    expect(flatRuns.some((r) => r.marks?.italic && r.marks?.underline && r.text === 'these')).toBe(true);
+    expect(seenMarks.some((m) => m?.bold)).toBe(true);
+    expect(seenMarks.some((m) => m?.strike)).toBe(true);
+  });
+});
+
+describe('sanitizeSelectionRuns, wrapStyledRuns, and clampStyledLines', () => {
+  it('normalises whitespace across run boundaries while keeping marks intact', () => {
+    const cleaned = sanitizeSelectionRuns([
+      { text: '  Hello   ' },
+      { text: '  bold  world  ', marks: { bold: true } },
+      { text: '\n\n\n' },
+      { text: '  struck  ', marks: { strike: true } },
+      { text: '  kept ' },
+    ]);
+    expect(cleaned).toEqual([
+      { text: 'Hello ' },
+      { text: 'bold world', marks: { bold: true } },
+      { text: '\n\n' },
+      { text: 'struck', marks: { strike: true } },
+      { text: ' kept' },
+    ]);
+  });
+
+  it('keeps mid-word mark changes together and wraps cleanly without losing marks', () => {
+    const measure = (s: string) => Array.from(s).length * 10;
+    const runs: SnippetRun[] = [
+      { text: 'un' },
+      { text: 'be', marks: { bold: true } },
+      { text: 'lievable ' },
+      { text: 'two words', marks: { underline: true } },
+    ];
+    const lines = wrapStyledRuns(runs, 130, measure);
+    expect(lines).toEqual([
+      [{ text: 'un' }, { text: 'be', marks: { bold: true } }, { text: 'lievable' }],
+      [{ text: 'two words', marks: { underline: true } }],
+    ]);
+  });
+
+  it('clamps styled lines with a plain ellipsis while keeping earlier marks', () => {
+    const measure = (s: string) => Array.from(s).length * 10;
+    const lines = [
+      [{ text: 'first ', marks: { italic: true } }, { text: 'line' }],
+      [{ text: 'second ', marks: { bold: true } }, { text: 'line' }],
+      [{ text: 'third line' }],
+    ];
+    const clamped = clampStyledLines(lines, 2, 100, measure);
+    expect(clamped.truncated).toBe(true);
+    expect(clamped.lines).toHaveLength(2);
+    const last = clamped.lines[1];
+    expect(plainTextOfRuns(last).endsWith('…')).toBe(true);
+    expect(last[last.length - 1].marks).toBeUndefined();
+    expect(last[0].marks?.bold).toBe(true);
+    expect(measure(plainTextOfRuns(last))).toBeLessThanOrEqual(100);
+  });
+});
+
+describe('planSnippetActions', () => {
+  it('makes Copy primary on desktop with Save and Share as secondary icons', () => {
+    expect(planSnippetActions({ canCopy: true, canShare: true, prefersTouch: false })).toEqual({
+      primary: 'copy',
+      secondary: ['save', 'share'],
+    });
+    expect(planSnippetActions({ canCopy: true, canShare: false, prefersTouch: false })).toEqual({
+      primary: 'copy',
+      secondary: ['save'],
+    });
+    expect(planSnippetActions({ canCopy: false, canShare: false, prefersTouch: false })).toEqual({
+      primary: 'save',
+      secondary: [],
+    });
+  });
+
+  it('makes Share primary on touch devices when supported, with Copy and Save beside it', () => {
+    expect(planSnippetActions({ canCopy: true, canShare: true, prefersTouch: true })).toEqual({
+      primary: 'share',
+      secondary: ['copy', 'save'],
+    });
+    expect(planSnippetActions({ canCopy: false, canShare: true, prefersTouch: true })).toEqual({
+      primary: 'share',
+      secondary: ['save'],
+    });
+    expect(planSnippetActions({ canCopy: true, canShare: false, prefersTouch: true })).toEqual({
+      primary: 'copy',
+      secondary: ['save'],
+    });
   });
 });

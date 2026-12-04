@@ -12,7 +12,7 @@ import { playOpening, type Point } from './opening';
 import { DEFAULT_OPENING_ID } from './openingIds';
 import { SelectionSharePopover } from './SelectionSharePopover';
 import { ShareSnippetDialog } from './ShareSnippetDialog';
-import { canShareSnippet } from './snippet';
+import { canShareSnippet, type SnippetSelection } from './snippet';
 import { useFontsReady } from '../theme/useFontsReady';
 import './ReadView.css';
 
@@ -89,9 +89,9 @@ export function NoteStage({
 }: NoteStageProps) {
   const fontsReady = useFontsReady(theme);
   const [leaving, setLeaving] = useState(false);
-  const [snippetModal, setSnippetModal] = useState<{ open: boolean; selection: string }>({
+  const [snippetModal, setSnippetModal] = useState<{ open: boolean; selection: SnippetSelection | null }>({
     open: false,
-    selection: '',
+    selection: null,
   });
   const noteRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
@@ -173,7 +173,7 @@ export function NoteStage({
   );
 
   useEffect(() => {
-    if (!snippetEnabled) setSnippetModal({ open: false, selection: '' });
+    if (!snippetEnabled) setSnippetModal({ open: false, selection: null });
   }, [snippetEnabled]);
 
   const invite = (
@@ -237,9 +237,9 @@ export function NoteStage({
           <ShareSnippetDialog
             snapshot={snapshot}
             theme={theme}
-            initialSelection={snippetModal.selection}
+            selection={snippetModal.selection}
             open={snippetModal.open}
-            onClose={() => setSnippetModal({ open: false, selection: '' })}
+            onClose={() => setSnippetModal({ open: false, selection: null })}
           />
         )}
 

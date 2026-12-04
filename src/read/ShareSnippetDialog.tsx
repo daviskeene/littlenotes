@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { CheckIcon } from '@phosphor-icons/react/dist/csr/Check';
 import { CopyIcon } from '@phosphor-icons/react/dist/csr/Copy';
 import { DownloadSimpleIcon } from '@phosphor-icons/react/dist/csr/DownloadSimple';
 import { ExportIcon } from '@phosphor-icons/react/dist/csr/Export';
@@ -10,17 +11,16 @@ import { Button } from '../ui/Button';
 import { IconButton } from '../ui/IconButton';
 import { ICON_SIZE } from '../ui/icons';
 import { Modal } from '../ui/Modal';
-import { rovingIndex } from '../ui/roving';
 import { SegmentedControl, type SegmentedOption } from '../ui/SegmentedControl';
 import { SwapLabel } from '../ui/SwapLabel';
 import {
-  combineSnippetBlocks,
-  extractSnippetBlocks,
-  FULL_NOTE_MAX_CHARS,
+  planSnippetActions,
   sanitizeSelectionText,
   SNIPPET_FORMAT_ORDER,
   SNIPPET_FORMATS,
+  type SnippetActionKind,
   type SnippetFormat,
+  type SnippetSelection,
 } from './snippet';
 import {
   canCopyPngImage,
@@ -36,17 +36,10 @@ import './ShareSnippetDialog.css';
 export interface ShareSnippetDialogProps {
   snapshot: LetterSnapshot;
   theme: ThemeId;
-  /** The body text the reader highlighted on the note. */
-  initialSelection: string;
+  /** The body text and inline formatting the reader highlighted on the note. */
+  selection: SnippetSelection | null;
   open: boolean;
   onClose: () => void;
-}
-
-interface ExcerptChoice {
-  id: string;
-  tag: string | null;
-  text: string;
-  isQuote: boolean;
 }
 
 const FEEDBACK_MS = 1800;
@@ -56,85 +49,49 @@ const FORMAT_OPTIONS: readonly SegmentedOption<SnippetFormat>[] = SNIPPET_FORMAT
   label: copy.snippet.formats[id],
 }));
 
-/** Mounted only while open, so every opening starts cleanly from the reader's current selection. */
-export function ShareSnippetDialog({ open, ...rest }: ShareSnippetDialogProps) {
-  return open ? <ShareSnippetSheet {...rest} /> : null;
+function prefersTouchPointer(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 }
 
-function ShareSnippetSheet({ snapshot, theme, initialSelection, onClose }: Omit<ShareSnippetDialogProps, 'open'>) {
+/** Mounted only while open with a selection, so every opening starts cleanly from what the reader highlighted. */
+export function ShareSnippetDialog({ open, selection, ...rest }: ShareSnippetDialogProps) {
+  return open && selection && selection.runs.length > 0 ? <ShareSnippetSheet {...rest} selection={selection} /> : null;
+}
+
+function ShareSnippetSheet({
+  snapshot,
+  theme,
+  selection,
+  onClose,
+}: Omit<ShareSnippetDialogProps, 'open' | 'selection'> & { selection: SnippetSelection }) {
   const ids = useId();
   const headingId = `${ids}-heading`;
   const themeObj = getTheme(theme);
 
-  const cleanSelection = useMemo(
-    () => sanitizeSelectionText(initialSelection),
-    [initialSelection],
-  );
   const cleanTitle = useMemo(() => sanitizeSelectionText(snapshot.title), [snapshot.title]);
   const cleanFrom = useMemo(() => sanitizeSelectionText(snapshot.from), [snapshot.from]);
 
-  const choices = useMemo<ExcerptChoice[]>(() => {
-    const blocks = extractSnippetBlocks(snapshot.body);
-    const list: ExcerptChoice[] = [];
-
-    if (cleanSelection) {
-      list.push({
-        id: 'selection',
-        tag: copy.snippet.selectedText,
-        text: cleanSelection,
-        isQuote: false,
-      });
-    }
-
-    for (const block of blocks) {
-      list.push({
-        id: block.id,
-        tag: null,
-        text: block.text,
-        isQuote: block.kind === 'quote',
-      });
-    }
-
-    if (blocks.length > 1) {
-      const combined = combineSnippetBlocks(blocks);
-      if (combined.length > 0 && combined.length <= FULL_NOTE_MAX_CHARS) {
-        list.push({
-          id: 'all',
-          tag: copy.snippet.fullNote,
-          text: combined,
-          isQuote: false,
-        });
-      }
-    }
-
-    if (list.length === 0 && cleanTitle) {
-      list.push({
-        id: 'title',
-        tag: null,
-        text: cleanTitle,
-        isQuote: false,
-      });
-    }
-
-    return list;
-  }, [snapshot.body, cleanSelection, cleanTitle]);
-
   const [format, setFormat] = useState<SnippetFormat>('card');
-  const [selectedId, setSelectedId] = useState<string>(() => choices[0]?.id ?? '');
   const [includeTitle, setIncludeTitle] = useState<boolean>(() => Boolean(cleanTitle));
   const [includeFrom, setIncludeFrom] = useState<boolean>(() => Boolean(cleanFrom));
-  const [busy, setBusy] = useState<'save' | 'copy' | 'share' | null>(null);
+  const [busy, setBusy] = useState<SnippetActionKind | null>(null);
   const [feedback, setFeedback] = useState<'saved' | 'copied' | null>(null);
   const [statusMessage, setStatusMessage] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const excerptButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const feedbackTimer = useRef<number | undefined>(undefined);
   const mounted = useRef(true);
 
-  const canCopy = useMemo(() => canCopyPngImage(), []);
-  const canShare = useMemo(() => canNativeSharePngImage(), []);
+  const actionPlan = useMemo(
+    () =>
+      planSnippetActions({
+        canCopy: canCopyPngImage(),
+        canShare: canNativeSharePngImage(),
+        prefersTouch: prefersTouchPointer(),
+      }),
+    [],
+  );
 
   useEffect(() => {
     mounted.current = true;
@@ -144,13 +101,7 @@ function ShareSnippetSheet({ snapshot, theme, initialSelection, onClose }: Omit<
     };
   }, []);
 
-  const activeChoice = useMemo(
-    () => choices.find((item) => item.id === selectedId) ?? choices[0] ?? null,
-    [choices, selectedId],
-  );
-
-  const excerptText = activeChoice?.text ?? '';
-  const showTitleToggle = Boolean(cleanTitle && cleanTitle !== excerptText);
+  const showTitleToggle = Boolean(cleanTitle && cleanTitle !== selection.text);
   const showFromToggle = Boolean(cleanFrom);
   const spec = SNIPPET_FORMATS[format];
 
@@ -164,12 +115,13 @@ function ShareSnippetSheet({ snapshot, theme, initialSelection, onClose }: Omit<
         drawSnippetToCanvas(canvas, {
           theme: themeObj,
           format,
-          excerpt: excerptText,
+          excerpt: selection.text,
+          excerptRuns: selection.runs,
           title: cleanTitle,
           from: cleanFrom,
           includeTitle: showTitleToggle && includeTitle,
           includeFrom: showFromToggle && includeFrom,
-          isQuote: activeChoice?.isQuote,
+          isQuote: selection.isQuote,
         });
       } catch {
         // Leave prior frame intact if context is unavailable.
@@ -177,14 +129,14 @@ function ShareSnippetSheet({ snapshot, theme, initialSelection, onClose }: Omit<
     };
 
     draw();
-    void ensureSnippetFonts(themeObj).then(() => {
+    void ensureSnippetFonts(themeObj, selection.runs).then(() => {
       if (!cancelled) draw();
     });
 
     return () => {
       cancelled = true;
     };
-  }, [themeObj, format, excerptText, cleanTitle, cleanFrom, includeTitle, includeFrom, showTitleToggle, showFromToggle, activeChoice?.isQuote]);
+  }, [themeObj, format, selection, cleanTitle, cleanFrom, includeTitle, includeFrom, showTitleToggle, showFromToggle]);
 
   const showFeedback = (kind: 'saved' | 'copied', announcement: string) => {
     window.clearTimeout(feedbackTimer.current);
@@ -201,16 +153,17 @@ function ShareSnippetSheet({ snapshot, theme, initialSelection, onClose }: Omit<
     setError(null);
     setBusy('save');
     try {
-      await ensureSnippetFonts(themeObj);
+      await ensureSnippetFonts(themeObj, selection.runs);
       drawSnippetToCanvas(canvas, {
         theme: themeObj,
         format,
-        excerpt: excerptText,
+        excerpt: selection.text,
+        excerptRuns: selection.runs,
         title: cleanTitle,
         from: cleanFrom,
         includeTitle: showTitleToggle && includeTitle,
         includeFrom: showFromToggle && includeFrom,
-        isQuote: activeChoice?.isQuote,
+        isQuote: selection.isQuote,
       });
       await downloadCanvasAsPng(canvas, copy.snippet.fileName);
       if (mounted.current) showFeedback('saved', copy.snippet.savedStatus);
@@ -252,6 +205,86 @@ function ShareSnippetSheet({ snapshot, theme, initialSelection, onClose }: Omit<
     }
   };
 
+  const runAction = (kind: SnippetActionKind) => {
+    if (kind === 'copy') void handleCopy();
+    else if (kind === 'save') void handleSave();
+    else void handleShare();
+  };
+
+  const renderPrimary = (kind: SnippetActionKind) => {
+    const done = (kind === 'copy' && feedback === 'copied') || (kind === 'save' && feedback === 'saved');
+    const icon = done ? (
+      <CheckIcon size={ICON_SIZE.sm} />
+    ) : kind === 'copy' ? (
+      <CopyIcon size={ICON_SIZE.sm} />
+    ) : kind === 'save' ? (
+      <DownloadSimpleIcon size={ICON_SIZE.sm} />
+    ) : (
+      <ExportIcon size={ICON_SIZE.sm} />
+    );
+
+    const content =
+      kind === 'copy' ? (
+        <SwapLabel show={feedback === 'copied' ? 'b' : 'a'} a={copy.snippet.copyImage} b={copy.snippet.copied} />
+      ) : kind === 'save' ? (
+        <SwapLabel show={feedback === 'saved' ? 'b' : 'a'} a={copy.snippet.saveImage} b={copy.snippet.saved} />
+      ) : (
+        copy.snippet.share
+      );
+
+    return (
+      <Button
+        variant="primary"
+        className="sp-actions__primary"
+        icon={icon}
+        onClick={() => runAction(kind)}
+        aria-busy={busy === kind || undefined}
+        disabled={busy !== null}
+      >
+        {content}
+      </Button>
+    );
+  };
+
+  const renderSecondary = (kind: SnippetActionKind) => {
+    const done = (kind === 'copy' && feedback === 'copied') || (kind === 'save' && feedback === 'saved');
+    const label =
+      kind === 'copy'
+        ? done
+          ? copy.snippet.copied
+          : copy.snippet.copyImage
+        : kind === 'save'
+          ? done
+            ? copy.snippet.saved
+            : copy.snippet.saveImage
+          : copy.snippet.share;
+
+    const icon = done ? (
+      <CheckIcon aria-hidden="true" />
+    ) : kind === 'copy' ? (
+      <CopyIcon aria-hidden="true" />
+    ) : kind === 'save' ? (
+      <DownloadSimpleIcon aria-hidden="true" />
+    ) : (
+      <ExportIcon aria-hidden="true" />
+    );
+
+    return (
+      <IconButton
+        key={kind}
+        variant="filled"
+        size="md"
+        className="sp-actions__icon"
+        label={label}
+        title={label}
+        icon={icon}
+        onClick={() => runAction(kind)}
+        aria-busy={busy === kind || undefined}
+        disabled={busy !== null}
+      />
+    );
+  };
+
   return (
     <Modal labelledBy={headingId} onClose={onClose} tone={themeObj.chrome}>
       <div className="sp-sheet">
@@ -286,67 +319,30 @@ function ShareSnippetSheet({ snapshot, theme, initialSelection, onClose }: Omit<
             onChange={setFormat}
           />
 
-          {choices.length > 1 && (
-            <div className="sp-section">
-              <p id={`${ids}-excerpt`} className="sp-label">
-                {copy.snippet.excerptLabel}
-              </p>
-              <div className="sp-excerpts" role="radiogroup" aria-labelledby={`${ids}-excerpt`}>
-                {choices.map((choice, index) => {
-                  const active = choice.id === activeChoice?.id;
-                  return (
-                    <button
-                      key={choice.id}
-                      ref={(el) => {
-                        excerptButtons.current[index] = el;
-                      }}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      tabIndex={active ? 0 : -1}
-                      className="sp-excerpt"
-                      onClick={() => {
-                        setSelectedId(choice.id);
-                        setError(null);
-                      }}
-                      onKeyDown={(event) => {
-                        const next = rovingIndex(event, index, choices.length);
-                        if (next === null) return;
-                        event.preventDefault();
-                        setSelectedId(choices[next].id);
-                        setError(null);
-                        excerptButtons.current[next]?.focus();
-                      }}
-                    >
-                      {choice.tag && <span className="sp-excerpt__tag">{choice.tag}</span>}
-                      <span className="sp-excerpt__text">{choice.text}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
           {(showTitleToggle || showFromToggle) && (
             <div className="sp-toggles">
               {showTitleToggle && (
                 <label className="sp-toggle">
+                  <span>{copy.snippet.includeTitle}</span>
                   <input
+                    className="sp-switch"
                     type="checkbox"
+                    role="switch"
                     checked={includeTitle}
                     onChange={(event) => setIncludeTitle(event.target.checked)}
                   />
-                  <span>{copy.snippet.includeTitle}</span>
                 </label>
               )}
               {showFromToggle && (
                 <label className="sp-toggle">
+                  <span>{copy.snippet.includeFrom}</span>
                   <input
+                    className="sp-switch"
                     type="checkbox"
+                    role="switch"
                     checked={includeFrom}
                     onChange={(event) => setIncludeFrom(event.target.checked)}
                   />
-                  <span>{copy.snippet.includeFrom}</span>
                 </label>
               )}
             </div>
@@ -360,37 +356,8 @@ function ShareSnippetSheet({ snapshot, theme, initialSelection, onClose }: Omit<
           </p>
 
           <footer className="sp-actions">
-            {canShare && (
-              <Button
-                variant="primary"
-                icon={<ExportIcon size={ICON_SIZE.sm} />}
-                onClick={() => void handleShare()}
-                aria-busy={busy === 'share' || undefined}
-                disabled={busy !== null}
-              >
-                {copy.snippet.share}
-              </Button>
-            )}
-            <Button
-              variant={canShare ? 'secondary' : 'primary'}
-              icon={<DownloadSimpleIcon size={ICON_SIZE.sm} />}
-              onClick={() => void handleSave()}
-              aria-busy={busy === 'save' || undefined}
-              disabled={busy !== null}
-            >
-              <SwapLabel show={feedback === 'saved' ? 'b' : 'a'} a={copy.snippet.saveImage} b={copy.snippet.saved} />
-            </Button>
-            {canCopy && (
-              <Button
-                variant="secondary"
-                icon={<CopyIcon size={ICON_SIZE.sm} />}
-                onClick={() => void handleCopy()}
-                aria-busy={busy === 'copy' || undefined}
-                disabled={busy !== null}
-              >
-                <SwapLabel show={feedback === 'copied' ? 'b' : 'a'} a={copy.snippet.copyImage} b={copy.snippet.copied} />
-              </Button>
-            )}
+            {renderPrimary(actionPlan.primary)}
+            {actionPlan.secondary.map(renderSecondary)}
           </footer>
         </div>
       </div>

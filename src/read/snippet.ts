@@ -119,6 +119,64 @@ export const FULL_NOTE_MAX_CHARS = 520;
 
 export type SnippetBlockKind = 'paragraph' | 'heading' | 'quote' | 'list';
 
+export interface SnippetMarks {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strike?: boolean;
+}
+
+export interface SnippetRun {
+  text: string;
+  marks?: SnippetMarks;
+}
+
+export type SnippetStyledLine = SnippetRun[];
+
+export interface SnippetSelection {
+  text: string;
+  runs: SnippetRun[];
+  isQuote?: boolean;
+}
+
+export type SnippetActionKind = 'copy' | 'save' | 'share';
+
+export interface SnippetActionPlan {
+  primary: SnippetActionKind;
+  secondary: readonly SnippetActionKind[];
+}
+
+/**
+ * Chooses the primary export action and secondary icon buttons for the current
+ * device and browser capabilities:
+ * - Touch / mobile devices with Web Share: Share is primary, with Copy and Save beside it.
+ * - Desktop (or browsers without Web Share): Copy is primary when clipboard image
+ *   copy is supported, with Save (and Share when available) beside it; otherwise Save is primary.
+ */
+export function planSnippetActions(capabilities: {
+  canCopy: boolean;
+  canShare: boolean;
+  prefersTouch: boolean;
+}): SnippetActionPlan {
+  const { canCopy, canShare, prefersTouch } = capabilities;
+  if (prefersTouch && canShare) {
+    return {
+      primary: 'share',
+      secondary: canCopy ? ['copy', 'save'] : ['save'],
+    };
+  }
+  if (canCopy) {
+    return {
+      primary: 'copy',
+      secondary: canShare ? ['save', 'share'] : ['save'],
+    };
+  }
+  return {
+    primary: 'save',
+    secondary: canShare ? ['share'] : [],
+  };
+}
+
 export interface SnippetBlock {
   id: string;
   kind: SnippetBlockKind;
@@ -130,6 +188,157 @@ export interface ShareabilityInput {
   open: boolean;
   invitation: 'link' | 'still';
   snapshot: Pick<LetterSnapshot, 'title' | 'body'> | null;
+}
+
+function normalizeMarks(marks?: SnippetMarks): SnippetMarks | undefined {
+  if (!marks) return undefined;
+  const out: SnippetMarks = {};
+  if (marks.bold) out.bold = true;
+  if (marks.italic) out.italic = true;
+  if (marks.underline) out.underline = true;
+  if (marks.strike) out.strike = true;
+  return out.bold || out.italic || out.underline || out.strike ? out : undefined;
+}
+
+export function sameMarks(a?: SnippetMarks, b?: SnippetMarks): boolean {
+  return Boolean(a?.bold) === Boolean(b?.bold) &&
+    Boolean(a?.italic) === Boolean(b?.italic) &&
+    Boolean(a?.underline) === Boolean(b?.underline) &&
+    Boolean(a?.strike) === Boolean(b?.strike);
+}
+
+/** Merges adjacent runs that share identical inline marks and drops empty runs. */
+function compactRuns(runs: readonly SnippetRun[]): SnippetRun[] {
+  const out: SnippetRun[] = [];
+  for (const run of runs) {
+    if (!run.text) continue;
+    const marks = normalizeMarks(run.marks);
+    const prev = out[out.length - 1];
+    if (prev && sameMarks(prev.marks, marks)) {
+      prev.text += run.text;
+    } else {
+      out.push(marks ? { text: run.text, marks } : { text: run.text });
+    }
+  }
+  return out;
+}
+
+/** Joins styled runs into their plain string value. */
+export function plainTextOfRuns(runs: readonly SnippetRun[]): string {
+  let text = '';
+  for (const run of runs) text += run.text;
+  return text;
+}
+
+/**
+ * Cleans up styled inline runs highlighted by a reader: normalises line
+ * endings, strips control characters, collapses repeated spaces across run
+ * boundaries, keeps at most one blank line between paragraphs, and caps
+ * excessive length cleanly at a word boundary while preserving inline marks.
+ */
+export function sanitizeSelectionRuns(runs: readonly SnippetRun[]): SnippetRun[] {
+  const rawLines: SnippetRun[][] = [[]];
+  for (const run of runs) {
+    if (!run.text) continue;
+    const marks = normalizeMarks(run.marks);
+    const cleaned = run.text
+      .replace(/\r\n?/g, '\n')
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+    const parts = cleaned.split('\n');
+    for (let i = 0; i < parts.length; i += 1) {
+      if (i > 0) rawLines.push([]);
+      const part = parts[i];
+      if (part) {
+        rawLines[rawLines.length - 1].push(marks ? { text: part, marks } : { text: part });
+      }
+    }
+  }
+
+  const normalizedLines: SnippetRun[][] = [];
+  let blankRun = 0;
+
+  for (const lineRuns of rawLines) {
+    const collapsed: SnippetRun[] = [];
+    let prevSpace = true; // Trim leading whitespace automatically.
+    for (const run of lineRuns) {
+      let text = run.text.replace(/[ \t]+/g, ' ');
+      if (prevSpace && text.startsWith(' ')) text = text.slice(1);
+      if (!text) continue;
+      prevSpace = text.endsWith(' ');
+      collapsed.push(run.marks ? { text, marks: run.marks } : { text });
+    }
+    // Trim trailing whitespace across the end of the line.
+    while (collapsed.length > 0) {
+      const last = collapsed[collapsed.length - 1];
+      const trimmed = last.text.replace(/ +$/, '');
+      if (trimmed) {
+        last.text = trimmed;
+        break;
+      }
+      collapsed.pop();
+    }
+
+    // Keep boundary spaces between runs unmarked unless both adjacent runs share the same mark.
+    const unpadded: SnippetRun[] = [];
+    for (let i = 0; i < collapsed.length; i += 1) {
+      const run = collapsed[i];
+      if (!run.marks || i === collapsed.length - 1 || !run.text.endsWith(' ')) {
+        unpadded.push(run);
+        continue;
+      }
+      const next = collapsed[i + 1];
+      if (sameMarks(run.marks, next.marks)) {
+        unpadded.push(run);
+        continue;
+      }
+      const trimmed = run.text.slice(0, -1);
+      if (trimmed) unpadded.push({ text: trimmed, marks: run.marks });
+      unpadded.push({ text: ' ' });
+    }
+
+    const compacted = compactRuns(unpadded);
+    if (compacted.length === 0) {
+      if (normalizedLines.length === 0) continue;
+      blankRun += 1;
+      if (blankRun === 1) normalizedLines.push([]);
+    } else {
+      blankRun = 0;
+      normalizedLines.push(compacted);
+    }
+  }
+
+  while (normalizedLines.length > 0 && normalizedLines[normalizedLines.length - 1].length === 0) {
+    normalizedLines.pop();
+  }
+
+  const flat: SnippetRun[] = [];
+  for (let i = 0; i < normalizedLines.length; i += 1) {
+    if (i > 0) flat.push({ text: '\n' });
+    flat.push(...normalizedLines[i]);
+  }
+  const joined = plainTextOfRuns(flat);
+  if (joined.length <= MAX_SNIPPET_CHARS) return compactRuns(flat);
+
+  const slice = joined.slice(0, MAX_SNIPPET_CHARS);
+  const lastSpace = Math.max(slice.lastIndexOf(' '), slice.lastIndexOf('\n'));
+  const rawCut = lastSpace > MAX_SNIPPET_CHARS * 0.6 ? slice.slice(0, lastSpace) : slice;
+  const targetLen = rawCut.replace(/[\s,;:]+$/, '').length;
+
+  const capped: SnippetRun[] = [];
+  let remaining = targetLen;
+  for (const run of flat) {
+    if (remaining <= 0) break;
+    if (run.text.length <= remaining) {
+      capped.push(run.marks ? { text: run.text, marks: run.marks } : { text: run.text });
+      remaining -= run.text.length;
+    } else {
+      const part = run.text.slice(0, remaining);
+      capped.push(run.marks ? { text: part, marks: run.marks } : { text: part });
+      remaining = 0;
+    }
+  }
+  capped.push({ text: '…' });
+  return compactRuns(capped);
 }
 
 /**
@@ -395,6 +604,217 @@ export function clampLines(
   return { lines: kept, truncated: true };
 }
 
+type StyledMeasure = (text: string, marks?: SnippetMarks) => number;
+
+function measureStyledRuns(runs: readonly SnippetRun[], measure: StyledMeasure): number {
+  let width = 0;
+  for (const run of runs) {
+    if (run.text) width += measure(run.text, run.marks);
+  }
+  return width;
+}
+
+/** Breaks a single styled word wider than `maxWidth` along Unicode code points without losing marks. */
+function breakLongStyledWord(word: readonly SnippetRun[], maxWidth: number, measure: StyledMeasure): SnippetStyledLine[] {
+  const atoms: { ch: string; marks?: SnippetMarks }[] = [];
+  for (const run of word) {
+    for (const ch of Array.from(run.text)) {
+      atoms.push({ ch, marks: run.marks });
+    }
+  }
+  if (atoms.length <= 1) return [compactRuns(word)];
+
+  const parts: SnippetStyledLine[] = [];
+  let current: SnippetRun[] = [];
+  let currentWidth = 0;
+
+  for (const atom of atoms) {
+    const chWidth = measure(atom.ch, atom.marks);
+    if (current.length > 0 && currentWidth + chWidth > maxWidth) {
+      parts.push(compactRuns(current));
+      current = [atom.marks ? { text: atom.ch, marks: atom.marks } : { text: atom.ch }];
+      currentWidth = chWidth;
+    } else {
+      current.push(atom.marks ? { text: atom.ch, marks: atom.marks } : { text: atom.ch });
+      currentWidth += chWidth;
+    }
+  }
+  if (current.length > 0) parts.push(compactRuns(current));
+  return parts;
+}
+
+/**
+ * Wraps styled `runs` into lines that each fit within `maxWidth` according to
+ * `measure`. Preserves explicit line breaks, emits `[]` for paragraph gaps,
+ * and keeps inline marks intact across word and mid-word boundaries.
+ */
+export function wrapStyledRuns(
+  runs: readonly SnippetRun[],
+  maxWidth: number,
+  measure: StyledMeasure,
+): SnippetStyledLine[] {
+  if (runs.length === 0) return [];
+  const safeMax = Math.max(1, maxWidth);
+
+  const paragraphs: SnippetRun[][] = [[]];
+  for (const run of runs) {
+    if (!run.text) continue;
+    const parts = run.text.split('\n');
+    for (let i = 0; i < parts.length; i += 1) {
+      if (i > 0) paragraphs.push([]);
+      if (parts[i]) {
+        paragraphs[paragraphs.length - 1].push(run.marks ? { text: parts[i], marks: run.marks } : { text: parts[i] });
+      }
+    }
+  }
+
+  const lines: SnippetStyledLine[] = [];
+
+  for (const paraRuns of paragraphs) {
+    if (plainTextOfRuns(paraRuns).trim() === '') {
+      if (lines.length > 0 && lines[lines.length - 1].length > 0) lines.push([]);
+      continue;
+    }
+
+    type Token = { kind: 'space'; marks?: SnippetMarks } | { kind: 'word'; runs: SnippetRun[] };
+    const tokens: Token[] = [];
+    let activeWord: SnippetRun[] = [];
+
+    const flushWord = () => {
+      if (activeWord.length > 0) {
+        tokens.push({ kind: 'word', runs: compactRuns(activeWord) });
+        activeWord = [];
+      }
+    };
+
+    for (const run of paraRuns) {
+      const pieces = run.text.split(/( +)/);
+      for (const piece of pieces) {
+        if (!piece) continue;
+        if (/^ +$/.test(piece)) {
+          flushWord();
+          const prev = tokens[tokens.length - 1];
+          if (!prev || prev.kind !== 'space') {
+            tokens.push({ kind: 'space', marks: run.marks });
+          }
+        } else {
+          activeWord.push(run.marks ? { text: piece, marks: run.marks } : { text: piece });
+        }
+      }
+    }
+    flushWord();
+
+    let currentRuns: SnippetRun[] = [];
+    let currentWidth = 0;
+    let pendingSpace: SnippetRun | null = null;
+
+    for (const token of tokens) {
+      if (token.kind === 'space') {
+        if (currentRuns.length > 0) {
+          pendingSpace = token.marks ? { text: ' ', marks: token.marks } : { text: ' ' };
+        }
+        continue;
+      }
+
+      const wordWidth = measureStyledRuns(token.runs, measure);
+      const spaceWidth = pendingSpace ? measure(pendingSpace.text, pendingSpace.marks) : 0;
+
+      if (currentRuns.length > 0 && currentWidth + spaceWidth + wordWidth <= safeMax) {
+        if (pendingSpace) currentRuns.push(pendingSpace);
+        currentRuns.push(...token.runs);
+        currentWidth += spaceWidth + wordWidth;
+        pendingSpace = null;
+      } else if (currentRuns.length === 0) {
+        if (wordWidth <= safeMax) {
+          currentRuns = [...token.runs];
+          currentWidth = wordWidth;
+        } else {
+          const broken = breakLongStyledWord(token.runs, safeMax, measure);
+          lines.push(...broken.slice(0, -1));
+          const tail = broken[broken.length - 1] ?? [];
+          currentRuns = [...tail];
+          currentWidth = measureStyledRuns(tail, measure);
+        }
+        pendingSpace = null;
+      } else {
+        lines.push(compactRuns(currentRuns));
+        pendingSpace = null;
+        if (wordWidth <= safeMax) {
+          currentRuns = [...token.runs];
+          currentWidth = wordWidth;
+        } else {
+          const broken = breakLongStyledWord(token.runs, safeMax, measure);
+          lines.push(...broken.slice(0, -1));
+          const tail = broken[broken.length - 1] ?? [];
+          currentRuns = [...tail];
+          currentWidth = measureStyledRuns(tail, measure);
+        }
+      }
+    }
+    if (currentRuns.length > 0) lines.push(compactRuns(currentRuns));
+  }
+
+  while (lines.length > 0 && lines[lines.length - 1].length === 0) lines.pop();
+  return lines;
+}
+
+/** Appends a plain `…` to a styled line, trimming trailing punctuation/characters until it fits within `maxWidth`. */
+function fitStyledWithEllipsis(
+  line: SnippetStyledLine,
+  maxWidth: number,
+  measure: StyledMeasure,
+): SnippetStyledLine {
+  const atoms: { ch: string; marks?: SnippetMarks }[] = [];
+  for (const run of line) {
+    for (const ch of Array.from(run.text)) {
+      atoms.push({ ch, marks: run.marks });
+    }
+  }
+  const trimTrailing = () => {
+    while (atoms.length > 0 && /[\s,;:…]/.test(atoms[atoms.length - 1].ch)) {
+      atoms.pop();
+    }
+  };
+  trimTrailing();
+
+  const ellipsisWidth = measure('…');
+  while (atoms.length > 0) {
+    trimTrailing();
+    const candidateRuns = compactRuns(atoms.map((a) => (a.marks ? { text: a.ch, marks: a.marks } : { text: a.ch })));
+    if (measureStyledRuns(candidateRuns, measure) + ellipsisWidth <= maxWidth) {
+      return compactRuns([...candidateRuns, { text: '…' }]);
+    }
+    atoms.pop();
+  }
+  return [{ text: '…' }];
+}
+
+/**
+ * Clamps wrapped styled `lines` to at most `maxLines` visible lines, adding a
+ * graceful ellipsis to the last surviving line when text was cut.
+ */
+export function clampStyledLines(
+  lines: readonly SnippetStyledLine[],
+  maxLines: number,
+  maxWidth: number,
+  measure: StyledMeasure,
+): { lines: SnippetStyledLine[]; truncated: boolean } {
+  const trimmed = lines.map((line) => [...line]);
+  while (trimmed.length > 0 && trimmed[trimmed.length - 1].length === 0) trimmed.pop();
+  const limit = Math.max(1, maxLines);
+
+  if (trimmed.length <= limit) {
+    return { lines: trimmed, truncated: false };
+  }
+
+  const kept = trimmed.slice(0, limit);
+  while (kept.length > 1 && kept[kept.length - 1].length === 0) kept.pop();
+
+  const lastIndex = kept.length - 1;
+  kept[lastIndex] = fitStyledWithEllipsis(kept[lastIndex] ?? [], maxWidth, measure);
+  return { lines: kept, truncated: true };
+}
+
 /** Computes the vertical height of wrapped lines, giving empty paragraph-break entries a half-line gap. */
 export function measureWrappedHeight(lines: readonly string[], lineHeight: number): number {
   if (lines.length === 0) return 0;
@@ -438,6 +858,11 @@ export interface TextBlockLayout {
   truncated: boolean;
 }
 
+export interface BodyTextBlockLayout extends TextBlockLayout {
+  /** Styled inline runs per wrapped line (empty array for a paragraph gap). */
+  styledLines: SnippetStyledLine[];
+}
+
 export interface SnippetLayout {
   format: SnippetFormat;
   width: number;
@@ -448,7 +873,7 @@ export interface SnippetLayout {
   contentRect: Rect;
   accentBar: Rect;
   title: TextBlockLayout | null;
-  body: TextBlockLayout;
+  body: BodyTextBlockLayout;
   quoteBar: Rect | null;
   from: { text: string; fontSize: number; lineHeight: number; x: number; y: number } | null;
   footer: {
@@ -468,13 +893,15 @@ export interface SnippetLayoutInput {
   theme: Theme;
   format: SnippetFormat;
   excerpt: string;
+  /** Optional styled runs for the excerpt (preserves bold, italic, underline, and strikethrough). */
+  excerptRuns?: readonly SnippetRun[];
   title: string;
   from: string;
   includeTitle: boolean;
   includeFrom: boolean;
   isQuote?: boolean;
   measureTitle: (text: string, fontSize: number) => number;
-  measureBody: (text: string, fontSize: number) => number;
+  measureBody: (text: string, fontSize: number, marks?: SnippetMarks) => number;
 }
 
 /**
@@ -506,12 +933,15 @@ export function computeSnippetLayout(input: SnippetLayoutInput): SnippetLayout {
   const footerRuleY = contentY + contentHeight - spec.footerHeight;
   const availableHeight = Math.max(60, footerRuleY - spec.footerGap - contentY);
 
-  const cleanExcerpt = sanitizeSelectionText(input.excerpt);
+  const cleanRuns = input.excerptRuns ? sanitizeSelectionRuns(input.excerptRuns) : [];
+  const cleanExcerpt = cleanRuns.length > 0 ? plainTextOfRuns(cleanRuns) : sanitizeSelectionText(input.excerpt);
   const cleanTitle = sanitizeSelectionText(input.title);
   const cleanFrom = sanitizeSelectionText(input.from);
 
   // If the excerpt is empty (title-only note), promote the title into the main excerpt so nothing duplicates.
-  const mainText = cleanExcerpt || cleanTitle;
+  const mainRuns: SnippetRun[] =
+    cleanRuns.length > 0 ? cleanRuns : cleanExcerpt ? [{ text: cleanExcerpt }] : cleanTitle ? [{ text: cleanTitle }] : [];
+  const mainText = plainTextOfRuns(mainRuns);
   const showTitle = Boolean(input.includeTitle && cleanTitle && cleanTitle !== mainText);
   const showFrom = Boolean(input.includeFrom && cleanFrom);
 
@@ -572,19 +1002,21 @@ export function computeSnippetLayout(input: SnippetLayoutInput): SnippetLayout {
   // Step the body font size down until the full excerpt fits both maxLines and vertical space,
   // stopping at `minFontSize` where we clamp gracefully with an ellipsis.
   let chosenFontSize = startFontSize;
-  let chosenLines: string[] = [];
+  let chosenStyledLines: SnippetStyledLine[] = [];
   let chosenLineHeight = Math.round(chosenFontSize * theme.body.leading);
   let chosenTruncated = false;
 
   for (let size = startFontSize; size >= minFontSize; size -= 1) {
     const leading = Math.min(1.58, Math.max(1.36, theme.body.leading * (size >= 24 ? 0.88 : 0.94)));
     const lineHeight = Math.round(size * leading);
-    const wrapped = wrapText(mainText, bodyMaxWidth, (s) => measureBody(s, size));
-    const wrappedHeight = measureWrappedHeight(wrapped, lineHeight);
+    const measureAtSize: StyledMeasure = (s, marks) => measureBody(s, size, marks);
+    const wrapped = wrapStyledRuns(mainRuns, bodyMaxWidth, measureAtSize);
+    const wrappedPlain = wrapped.map(plainTextOfRuns);
+    const wrappedHeight = measureWrappedHeight(wrappedPlain, lineHeight);
     if (wrapped.length <= spec.maxLines && wrappedHeight <= maxBodyHeight) {
       chosenFontSize = size;
       chosenLineHeight = lineHeight;
-      chosenLines = wrapped;
+      chosenStyledLines = wrapped;
       chosenTruncated = false;
       break;
     }
@@ -593,16 +1025,17 @@ export function computeSnippetLayout(input: SnippetLayoutInput): SnippetLayout {
       chosenLineHeight = lineHeight;
       // Fit as many lines as both maxLines and maxBodyHeight allow.
       let lineLimit = Math.min(spec.maxLines, Math.max(1, Math.floor(maxBodyHeight / lineHeight)));
-      let clamped = clampLines(wrapped, lineLimit, bodyMaxWidth, (s) => measureBody(s, size));
-      while (lineLimit > 1 && measureWrappedHeight(clamped.lines, lineHeight) > maxBodyHeight) {
+      let clamped = clampStyledLines(wrapped, lineLimit, bodyMaxWidth, measureAtSize);
+      while (lineLimit > 1 && measureWrappedHeight(clamped.lines.map(plainTextOfRuns), lineHeight) > maxBodyHeight) {
         lineLimit -= 1;
-        clamped = clampLines(wrapped, lineLimit, bodyMaxWidth, (s) => measureBody(s, size));
+        clamped = clampStyledLines(wrapped, lineLimit, bodyMaxWidth, measureAtSize);
       }
-      chosenLines = clamped.lines;
+      chosenStyledLines = clamped.lines;
       chosenTruncated = clamped.truncated;
     }
   }
 
+  const chosenLines = chosenStyledLines.map(plainTextOfRuns);
   const bodyHeight = measureWrappedHeight(chosenLines, chosenLineHeight);
   const totalStackHeight = fixedHeight + bodyHeight;
   const extraSpace = Math.max(0, availableHeight - totalStackHeight);
@@ -623,8 +1056,9 @@ export function computeSnippetLayout(input: SnippetLayoutInput): SnippetLayout {
     cursorY += titleBlock.height + titleGap;
   }
 
-  const bodyLayout: TextBlockLayout = {
+  const bodyLayout: BodyTextBlockLayout = {
     lines: chosenLines,
+    styledLines: chosenStyledLines,
     fontSize: chosenFontSize,
     lineHeight: chosenLineHeight,
     x: bodyX,
