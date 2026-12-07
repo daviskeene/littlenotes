@@ -187,6 +187,9 @@ export const copy = {
     copied: 'Copied',
     copyFailed:
       'The link couldn’t be copied automatically, so copy it from the field above.',
+    /** How many times a sent note has been opened, shown beneath its link. */
+    opens: (count: number) =>
+      count === 0 ? 'Not opened yet' : count === 1 ? 'Opened once' : `Opened ${count.toLocaleString()} times`,
     update: 'Update',
     updating: 'Updating…',
     updated: 'The note at this link has been updated.',
@@ -315,8 +318,12 @@ export const copy = {
     },
     /** Gallery item state for a draft; `when` is a preformatted date or relative-time string. */
     draftState: (when: string) => `Draft, edited ${when}`,
-    /** Gallery item state for a sent note; `when` is a preformatted date or relative-time string. */
-    sentState: (when: string) => `Sent ${when}`,
+    /** Gallery item state for a sent note; `when` is a preformatted date or relative-time string, and `opens` is omitted when tracking is unavailable. */
+    sentState: (when: string, opens?: number) => {
+      const base = `Sent ${when}`;
+      if (opens === undefined) return base;
+      return opens === 1 ? `${base} · 1 open` : `${base} · ${opens.toLocaleString()} opens`;
+    },
     emptyDrafts:
       'Nothing is sitting half-written right now, so start a new note whenever someone comes to mind.',
     emptySent:
@@ -547,10 +554,10 @@ export const copy = {
       'Your passcode never leaves your browser—only a derived key hash is stored on the server to guard against guessing. While a note is sealed, only the theme, sender name, and date sent are visible until the right passcode is entered. Your own browser (and any backup file you export) keeps your local draft and passcode so you can view or update it later.',
     ],
 
-    /* Storage: server/letters.ts (meta, snapshot, assets); server/sweep.ts UNFINALIZED_TTL_MS. */
+    /* Storage: server/letters.ts (meta, snapshot, assets); server/opens.ts; server/sweep.ts UNFINALIZED_TTL_MS. */
     keptHeading: 'What is kept, and for how long',
     kept: [
-      'For every note that’s sent, the server keeps the text, photos, stickers, music choice, and details of when it was made. Sent notes have no expiration date. They stay up until you’ve chosen to take them down.',
+      'For every note that’s sent, the server keeps the text, photos, stickers, music choice, and details of when it was made, along with an anonymous count of how many times it has been opened (only visible to you). Sent notes have no expiration date. They stay up until you’ve chosen to take them down.',
     ],
 
     /* Songs: src/sound/itunes.ts, src/sound/PreviewPlayer.tsx, src/sound/providers.ts, and src/sound/metadata.ts. */

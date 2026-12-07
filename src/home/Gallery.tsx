@@ -13,6 +13,7 @@ import { formatWhen } from './when';
 interface CardProps {
   letter: Letter;
   now: number;
+  opens?: number;
   /** Whether this card is the grid's one Tab stop. */
   current: boolean;
   linkRef: (el: HTMLAnchorElement | null) => void;
@@ -21,13 +22,13 @@ interface CardProps {
   onDelete: (letter: Letter) => void;
 }
 
-function stateLine(letter: Letter, now: number): string {
+function stateLine(letter: Letter, now: number, opens?: number): string {
   return letter.sent
-    ? copy.home.sentState(formatWhen(letter.sent.sentAt, now))
+    ? copy.home.sentState(formatWhen(letter.sent.sentAt, now), opens)
     : copy.home.draftState(formatWhen(letter.updatedAt, now));
 }
 
-function NoteCard({ letter, now, current, linkRef, onFocus, onKeyDown, onDelete }: CardProps) {
+function NoteCard({ letter, now, opens, current, linkRef, onFocus, onKeyDown, onDelete }: CardProps) {
   const titleId = useId();
   const title = letter.title.trim() || copy.library.untitled;
 
@@ -59,7 +60,7 @@ function NoteCard({ letter, now, current, linkRef, onFocus, onKeyDown, onDelete 
         <span id={titleId} className="sr-only">
           {title}
         </span>
-        <span className="card__state">{stateLine(letter, now)}</span>
+        <span className="card__state">{stateLine(letter, now, opens)}</span>
       </a>
       <IconButton
         className="card__delete"
@@ -77,6 +78,8 @@ function NoteCard({ letter, now, current, linkRef, onFocus, onKeyDown, onDelete 
 interface GalleryProps {
   letters: readonly Letter[];
   now: number;
+  /** Envelope open counts keyed by remoteId, or null when tracking is unavailable. */
+  opens?: Record<string, number> | null;
   /** Index of the card that holds the grid's Tab stop. */
   current: number;
   onCurrentChange: (index: number) => void;
@@ -189,7 +192,7 @@ function columnsOf(links: (HTMLAnchorElement | null)[]): number {
  * jump to the ends, Enter opens a note and Delete starts deleting it. Each
  * card's delete button follows its card in the Tab order.
  */
-export function Gallery({ letters, now, current, onCurrentChange, onDelete, links, grid, animate }: GalleryProps) {
+export function Gallery({ letters, now, opens, current, onCurrentChange, onDelete, links, grid, animate }: GalleryProps) {
   const count = letters.length;
   const listRef = useRef<HTMLUListElement>(null);
   useCardMoves(listRef, `${grid.size}|${letters.map((letter) => letter.id).join(',')}`, animate);
@@ -242,6 +245,7 @@ export function Gallery({ letters, now, current, onCurrentChange, onDelete, link
           key={letter.id}
           letter={letter}
           now={now}
+          opens={letter.sent && opens ? opens[letter.sent.remoteId] : undefined}
           current={index === active}
           linkRef={(el) => {
             links.current[index] = el;

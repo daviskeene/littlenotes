@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Env } from './handler.js';
-import { UpstashRateLimiter, type RateLimiter } from './rate-limit.js';
+import { MemoryOpenCounter, UpstashOpenCounter } from './opens.js';
+import { UpstashRateLimiter, type UpstashConfig } from './rate-limit.js';
 import { FileStorage, storageFromVariables, type StorageVariables } from './storage.js';
 import { CloudflareTurnstile, type TurnstileVerifier } from './turnstile.js';
 
@@ -20,11 +21,11 @@ function isProduction(vars: ServerVariables): boolean {
   return Boolean(vars.VERCEL) || vars.NODE_ENV === 'production';
 }
 
-function rateLimiterFromVariables(vars: ServerVariables): RateLimiter | undefined {
+function upstashConfigFromVariables(vars: ServerVariables): UpstashConfig | undefined {
   const url = vars.UPSTASH_REDIS_REST_URL || vars.KV_REST_API_URL;
   const token = vars.UPSTASH_REDIS_REST_TOKEN || vars.KV_REST_API_TOKEN;
   if (url && token) {
-    return new UpstashRateLimiter({ url, token });
+    return { url, token };
   }
   if (url || token) {
     throw new Error(
@@ -47,7 +48,9 @@ function turnstileFromVariables(vars: ServerVariables): TurnstileVerifier | unde
  */
 export function envFromVariables(vars: ServerVariables): Env {
   const storage = storageFromVariables(vars);
-  const rateLimiter = rateLimiterFromVariables(vars);
+  const upstash = upstashConfigFromVariables(vars);
+  const rateLimiter = upstash ? new UpstashRateLimiter(upstash) : undefined;
+  const openCounter = upstash ? new UpstashOpenCounter(upstash) : undefined;
   const turnstile = turnstileFromVariables(vars);
   const secret = vars.TOKEN_SECRET ?? '';
   if (secret.length < MIN_SECRET_LENGTH) {
@@ -56,6 +59,7 @@ export function envFromVariables(vars: ServerVariables): Env {
       storage,
       tokenSecret: devSecret(),
       ...(rateLimiter ? { rateLimiter } : {}),
+      ...(openCounter ? { openCounter } : {}),
       ...(turnstile ? { turnstile } : {}),
     };
   }
@@ -63,18 +67,23 @@ export function envFromVariables(vars: ServerVariables): Env {
     storage,
     tokenSecret: secret,
     ...(rateLimiter ? { rateLimiter } : {}),
+    ...(openCounter ? { openCounter } : {}),
     ...(turnstile ? { turnstile } : {}),
   };
 }
 
 /**
  * The environment for `vite dev` and `vite preview`: always the filesystem
- * under DATA_DIR (default `.data`), whatever R2 variables are present, so
- * local work never touches the production bucket.
+ * under DATA_DIR (default `.data`) and an in-memory open counter, whatever R2
+ * or Upstash variables are present, so local work never touches production.
  */
 export function devEnv(vars: ServerVariables): Env {
   const secret = vars.TOKEN_SECRET && vars.TOKEN_SECRET.length >= MIN_SECRET_LENGTH ? vars.TOKEN_SECRET : devSecret();
-  return { storage: new FileStorage(vars.DATA_DIR || '.data'), tokenSecret: secret };
+  return {
+    storage: new FileStorage(vars.DATA_DIR || '.data'),
+    tokenSecret: secret,
+    openCounter: new MemoryOpenCounter(),
+  };
 }
 
 let generated: string | null = null;

@@ -10,6 +10,9 @@
  * DELETE /api/letters/:id                  auth edit token -> 200 { ok: true }
  * GET    /api/letters/:id                  -> 200 { locked: false, snapshot } | 200 { locked: true, from, theme, sentAt, encryption? }
  * POST   /api/letters/:id/open             body { passcode } -> 200 { snapshot | encryptedSnapshot, accessToken }
+ * POST   /api/letters/:id/opens            -> 200 { ok: true }
+ * GET    /api/letters/:id/opens            auth edit token -> 200 { opens: number | null }
+ * POST   /api/letters/opens                body { letters: [{ id, editToken }] } -> 200 { opens: Record<string, number> | null }
  * GET    /api/letters/:id/assets/:hash     Authorization: Bearer <accessToken> for passcode letters -> bytes, immutable cache
  * ```
  *
@@ -271,6 +274,83 @@ export async function deleteRemoteLetter(remoteId: string, editToken: string): P
     { method: 'DELETE', headers: { Authorization: `Bearer ${editToken}` } },
     parseOk,
   );
+}
+
+const OPENS_BATCH_SIZE = 100;
+
+function isOpenCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+/**
+ * Records that a reader opened a link letter's envelope. Best-effort: failures
+ * are ignored so telemetry never interrupts reading.
+ */
+export async function recordLetterOpen(remoteId: string): Promise<void> {
+  try {
+    await fetch(`${letterPath(remoteId)}/opens`, { method: 'POST', keepalive: true });
+  } catch {
+    // Best-effort counter; ignore network failures.
+  }
+}
+
+/**
+ * Loads the envelope open count for one sent letter (authenticated with its
+ * edit token). Returns null when open tracking is not enabled on the server.
+ */
+export async function fetchLetterOpens(
+  remoteId: string,
+  editToken: string,
+  signal?: AbortSignal,
+): Promise<number | null> {
+  const result = await request(
+    `${letterPath(remoteId)}/opens`,
+    { method: 'GET', headers: { Authorization: `Bearer ${editToken}` }, signal },
+    (body) => {
+      if (!isRecord(body)) return null;
+      if (body.opens === null) return { opens: null as number | null };
+      return isOpenCount(body.opens) ? { opens: body.opens as number | null } : null;
+    },
+  );
+  return result.opens;
+}
+
+/**
+ * Loads envelope open counts for a batch of sent letters (authenticated with
+ * each letter's edit token). Returns null when open tracking is not enabled on
+ * the server.
+ */
+export async function fetchLetterOpensBatch(
+  letters: readonly { remoteId: string; editToken: string }[],
+  signal?: AbortSignal,
+): Promise<Record<string, number> | null> {
+  if (letters.length === 0) return {};
+  const counts: Record<string, number> = {};
+  for (let start = 0; start < letters.length; start += OPENS_BATCH_SIZE) {
+    const chunk = letters.slice(start, start + OPENS_BATCH_SIZE);
+    const result = await request(
+      `${API}/opens`,
+      {
+        ...jsonInit('POST', {
+          letters: chunk.map(({ remoteId, editToken }) => ({ id: remoteId, editToken })),
+        }),
+        signal,
+      },
+      (body) => {
+        if (!isRecord(body)) return null;
+        if (body.opens === null) return { opens: null as Record<string, number> | null };
+        if (!isRecord(body.opens)) return null;
+        const parsed: Record<string, number> = {};
+        for (const [id, count] of Object.entries(body.opens)) {
+          if (isOpenCount(count)) parsed[id] = count;
+        }
+        return { opens: parsed as Record<string, number> | null };
+      },
+    );
+    if (result.opens === null) return null;
+    Object.assign(counts, result.opens);
+  }
+  return counts;
 }
 
 /** Loads a letter for reading, or learns that it needs a passcode first. */

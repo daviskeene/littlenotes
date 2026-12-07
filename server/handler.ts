@@ -42,6 +42,7 @@ import {
   type LetterPreview,
   type StoredAssetMime,
 } from './letters.js';
+import { OPEN_DEBOUNCE_MS, type OpenCounter } from './opens.js';
 import { IP_LIMITS, clientIp, clientIpKey, type RateLimiter } from './rate-limit.js';
 import { findBodyProblem, findOpeningProblem, findSoundtrackProblem, findThemeProblem } from './schema.js';
 import type { Storage } from './storage.js';
@@ -59,6 +60,8 @@ export interface Env {
   tokenSecret: string;
   /** Optional Upstash/memory rate limiter for IP throttling and atomic Redis passcode lockout. */
   rateLimiter?: RateLimiter;
+  /** Optional Upstash/memory counter for per-letter envelope open counts. */
+  openCounter?: OpenCounter;
   /** Optional Cloudflare Turnstile verifier required on `POST /api/letters` when configured. */
   turnstile?: TurnstileVerifier;
   /** Clock in epoch milliseconds; tests replace it. */
@@ -76,8 +79,13 @@ export const SNAPSHOT_JSON_BYTES = 512 * 1024;
 const ENCRYPTED_SNAPSHOT_BYTES = Math.ceil(SNAPSHOT_JSON_BYTES * 1.4) + 16 * 1024;
 /** Request bodies are capped before parsing: small for create and open, room for a full snapshot on finalise. */
 const SMALL_JSON_BYTES = 8 * 1024;
+const BATCH_OPENS_JSON_BYTES = 32 * 1024;
 const FINALIZE_JSON_BYTES = 1024 * 1024;
 const PASSCODE_MAX_LENGTH = 256;
+/** Max letters queried in one `POST /api/letters/opens` batch. */
+export const MAX_BATCH_OPENS = 100;
+const BATCH_OPENS_CONCURRENCY = 10;
+const EDIT_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 /** Max compare-and-swap retries on `meta.json` when reserving a passcode attempt without Redis. */
 const LOCKOUT_CAS_RETRIES = 3;
 
@@ -111,6 +119,11 @@ async function route(request: Request, env: Env): Promise<Response> {
     methodNotAllowed();
   }
 
+  if (rest.length === 1 && rest[0] === 'opens') {
+    if (method === 'POST') return getOpensBatch(request, env);
+    methodNotAllowed();
+  }
+
   const id = rest[0];
   if (!LETTER_ID_PATTERN.test(id)) throw new ApiError('not_found', 'This letter does not exist.');
 
@@ -123,6 +136,12 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   if (rest.length === 2 && rest[1] === 'open') {
     if (method === 'POST') return openLetter(request, id, env);
+    methodNotAllowed();
+  }
+
+  if (rest.length === 2 && rest[1] === 'opens') {
+    if (method === 'GET') return getLetterOpens(request, id, env);
+    if (method === 'POST') return recordLinkOpen(request, id, env);
     methodNotAllowed();
   }
 
@@ -508,7 +527,87 @@ async function removeLetter(request: Request, id: string, env: Env): Promise<Res
   await authorize(request, env, id);
   await deleteLetter(env.storage, id);
   await env.rateLimiter?.resetPasscodeAttempts(id);
+  await env.openCounter?.deleteOpens(id).catch((error) => {
+    console.error('Failed to delete open counter', error);
+  });
   return ok();
+}
+
+/** Records one envelope open, failing open if Redis is temporarily unavailable. */
+async function recordOpenSafely(request: Request, id: string, env: Env): Promise<void> {
+  if (!env.openCounter) return;
+  try {
+    await env.openCounter.recordOpen(id, clientIpKey(request, env.tokenSecret), OPEN_DEBOUNCE_MS);
+  } catch (error) {
+    console.error('Failed to record letter open', error);
+  }
+}
+
+async function recordLinkOpen(request: Request, id: string, env: Env): Promise<Response> {
+  const meta = await loadPublished(env, id);
+  if (meta.visibility === 'passcode') {
+    throw new ApiError('forbidden', 'Open the letter with its passcode.');
+  }
+  await recordOpenSafely(request, id, env);
+  return ok();
+}
+
+async function getLetterOpens(request: Request, id: string, env: Env): Promise<Response> {
+  const meta = await authorize(request, env, id);
+  if (meta.finalizedAt === null) throw new ApiError('not_found', 'This letter does not exist.');
+  if (!env.openCounter) return json(200, { opens: null });
+  const opens = await env.openCounter.getOpens(id);
+  return json(200, { opens });
+}
+
+async function getOpensBatch(request: Request, env: Env): Promise<Response> {
+  const body = await readJson(request, BATCH_OPENS_JSON_BYTES);
+  if (!Array.isArray(body.letters)) {
+    throw new ApiError('invalid', 'Expected a list of letters.');
+  }
+  if (body.letters.length > MAX_BATCH_OPENS) {
+    throw new ApiError('invalid', `At most ${MAX_BATCH_OPENS} letters can be queried at once.`);
+  }
+
+  const seen = new Set<string>();
+  const entries: { id: string; editToken: string }[] = [];
+  for (const item of body.letters) {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+      throw new ApiError('invalid', 'Each entry must have an id and editToken.');
+    }
+    const { id, editToken } = item as Record<string, unknown>;
+    if (
+      typeof id !== 'string' ||
+      !LETTER_ID_PATTERN.test(id) ||
+      typeof editToken !== 'string' ||
+      !EDIT_TOKEN_PATTERN.test(editToken)
+    ) {
+      throw new ApiError('invalid', 'Each entry must have a valid id and editToken.');
+    }
+    if (seen.has(id)) continue;
+    seen.add(id);
+    entries.push({ id, editToken });
+  }
+
+  if (!env.openCounter) return json(200, { opens: null });
+  if (entries.length === 0) return json(200, { opens: {} });
+
+  const authorizedIds: string[] = [];
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(BATCH_OPENS_CONCURRENCY, entries.length) }, async () => {
+    while (cursor < entries.length) {
+      const entry = entries[cursor];
+      cursor += 1;
+      const meta = await readMeta(env.storage, entry.id);
+      if (meta && meta.finalizedAt !== null && safeEqual(sha256Hex(entry.editToken), meta.editTokenHash)) {
+        authorizedIds.push(entry.id);
+      }
+    }
+  });
+  await Promise.all(workers);
+
+  const opens = await env.openCounter.getOpensMany(authorizedIds);
+  return json(200, { opens });
 }
 
 async function readSnapshot(env: Env, id: string): Promise<LetterSnapshot> {
@@ -679,6 +778,8 @@ async function openLetter(request: Request, id: string, env: Env): Promise<Respo
       await writeMeta(env.storage, id, latest);
     }
   }
+
+  await recordOpenSafely(request, id, env);
 
   const accessToken = signAccessToken(env.tokenSecret, id, meta.passcodeVersion, time + ACCESS_TOKEN_TTL_MS);
   if (meta.encryption) {

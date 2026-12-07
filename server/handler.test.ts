@@ -17,10 +17,12 @@ import { hashPasscode, sha256Hex } from './crypto.js';
 import {
   ACCESS_TOKEN_TTL_MS,
   LOCKOUT_WINDOW_MS,
+  MAX_BATCH_OPENS,
   MAX_FAILURES,
   handleRequest,
 } from './handler.js';
 import { ENCRYPTED_ASSET_MIME, assetKey, metaKey, snapshotKey, writeMeta } from './letters.js';
+import { MemoryOpenCounter, OPEN_DEBOUNCE_MS, type OpenCounter } from './opens.js';
 import { MemoryRateLimiter } from './rate-limit.js';
 import { assetFor, makeEnv, pngBytes, sha256, snapshotWith, type TestEnv } from './test-helpers.js';
 import { restorePath } from './vercel.js';
@@ -997,5 +999,137 @@ describe('opening', () => {
       expect(response.status).toBe(400);
       expect(await errorCode(response)).toBe('invalid');
     }
+  });
+});
+
+describe('open counts', () => {
+  it('counts link-letter envelope opens with per-IP debouncing and requires the edit token to read', async () => {
+    env.openCounter = new MemoryOpenCounter(() => env.clock.now);
+    const { id, editToken } = await create('link');
+    await finalize(id, editToken, snapshotWith());
+
+    // Loading the closed envelope does not increment the count.
+    expect((await call('GET', `/api/letters/${id}`)).status).toBe(200);
+    expect(await (await call('GET', `/api/letters/${id}/opens`, { token: editToken })).json()).toEqual({ opens: 0 });
+
+    // Unauthenticated or wrong editToken reads are forbidden.
+    expect(await errorCode(await call('GET', `/api/letters/${id}/opens`))).toBe('forbidden');
+    expect(await errorCode(await call('GET', `/api/letters/${id}/opens`, { token: 'x'.repeat(43) }))).toBe('forbidden');
+
+    // Clicking Open records an open and debounces repeat opens from the same IP within OPEN_DEBOUNCE_MS.
+    expect((await call('POST', `/api/letters/${id}/opens`, { headers: { 'x-real-ip': '198.51.100.1' } })).status).toBe(200);
+    expect((await call('POST', `/api/letters/${id}/opens`, { headers: { 'x-real-ip': '198.51.100.1' } })).status).toBe(200);
+    expect(await (await call('GET', `/api/letters/${id}/opens`, { token: editToken })).json()).toEqual({ opens: 1 });
+
+    // A second visitor counts immediately.
+    expect((await call('POST', `/api/letters/${id}/opens`, { headers: { 'x-real-ip': '198.51.100.2' } })).status).toBe(200);
+    expect(await (await call('GET', `/api/letters/${id}/opens`, { token: editToken })).json()).toEqual({ opens: 2 });
+
+    // The first visitor counts again after the debounce window passes.
+    env.clock.now += OPEN_DEBOUNCE_MS;
+    expect((await call('POST', `/api/letters/${id}/opens`, { headers: { 'x-real-ip': '198.51.100.1' } })).status).toBe(200);
+    expect(await (await call('GET', `/api/letters/${id}/opens`, { token: editToken })).json()).toEqual({ opens: 3 });
+
+    // Taking the letter down deletes its open counter.
+    expect((await call('DELETE', `/api/letters/${id}`, { token: editToken })).status).toBe(200);
+    expect(await env.openCounter.getOpens(id)).toBe(0);
+  });
+
+  it('counts passcode opens only after a valid passcode and rejects direct POST /opens on passcode letters', async () => {
+    env.openCounter = new MemoryOpenCounter(() => env.clock.now);
+    const enc = testEncryption();
+    const { authKey, encKey } = await derivePasscodeKeys('open sesame', enc);
+    const { id, editToken } = await create('passcode', authKey, enc);
+    const snap = snapshotWith();
+    const encSnap = await encryptLetterPayload(encKey, id, { snapshot: snap, assetMap: {} });
+    expect(
+      (
+        await call('PUT', `/api/letters/${id}`, {
+          token: editToken,
+          json: {
+            visibility: 'passcode',
+            encryption: enc,
+            encryptedSnapshot: encSnap,
+            encryptedAssets: [],
+            preview: { from: snap.from, theme: snap.theme, sentAt: snap.sentAt },
+          },
+        })
+      ).status,
+    ).toBe(200);
+
+    // Direct POST /opens cannot inflate a passcode letter's count.
+    expect(await errorCode(await call('POST', `/api/letters/${id}/opens`))).toBe('forbidden');
+
+    // Wrong passcode does not increment.
+    expect((await call('POST', `/api/letters/${id}/open`, { json: { passcode: 'wrong' }, headers: { 'x-real-ip': '198.51.100.5' } })).status).toBe(401);
+    expect(await (await call('GET', `/api/letters/${id}/opens`, { token: editToken })).json()).toEqual({ opens: 0 });
+
+    // Correct passcode increments and debounces repeats from the same IP.
+    expect((await call('POST', `/api/letters/${id}/open`, { json: { passcode: authKey }, headers: { 'x-real-ip': '198.51.100.5' } })).status).toBe(200);
+    expect((await call('POST', `/api/letters/${id}/open`, { json: { passcode: authKey }, headers: { 'x-real-ip': '198.51.100.5' } })).status).toBe(200);
+    expect(await (await call('GET', `/api/letters/${id}/opens`, { token: editToken })).json()).toEqual({ opens: 1 });
+  });
+
+  it('returns authorized counts in batch and skips unauthorized, deleted, or unfinalized letters', async () => {
+    env.openCounter = new MemoryOpenCounter(() => env.clock.now);
+    const first = await create('link');
+    await finalize(first.id, first.editToken, snapshotWith());
+    const second = await create('link');
+    await finalize(second.id, second.editToken, snapshotWith());
+    const unfinalized = await create('link');
+
+    await call('POST', `/api/letters/${first.id}/opens`, { headers: { 'x-real-ip': '198.51.100.1' } });
+    await call('POST', `/api/letters/${first.id}/opens`, { headers: { 'x-real-ip': '198.51.100.2' } });
+
+    const response = await call('POST', '/api/letters/opens', {
+      json: {
+        letters: [
+          { id: first.id, editToken: first.editToken },
+          { id: first.id, editToken: first.editToken }, // duplicate id ignored
+          { id: second.id, editToken: 'z'.repeat(43) }, // wrong edit token omitted
+          { id: unfinalized.id, editToken: unfinalized.editToken }, // unfinalized omitted
+          { id: 'M'.repeat(22), editToken: 'y'.repeat(43) }, // missing letter omitted
+        ],
+      },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ opens: { [first.id]: 2 } });
+
+    // Rejects batches larger than MAX_BATCH_OPENS.
+    const tooMany = Array.from({ length: MAX_BATCH_OPENS + 1 }, () => ({ id: first.id, editToken: first.editToken }));
+    expect(await errorCode(await call('POST', '/api/letters/opens', { json: { letters: tooMany } }))).toBe('invalid');
+  });
+
+  it('degrades gracefully when openCounter is unset or throws', async () => {
+    const { id, editToken } = await create('link');
+    await finalize(id, editToken, snapshotWith());
+
+    expect((await call('POST', `/api/letters/${id}/opens`)).status).toBe(200);
+    expect(await (await call('GET', `/api/letters/${id}/opens`, { token: editToken })).json()).toEqual({ opens: null });
+    expect(
+      await (await call('POST', '/api/letters/opens', { json: { letters: [{ id, editToken }] } })).json(),
+    ).toEqual({ opens: null });
+
+    // A failing Redis write must not prevent a reader from opening a letter.
+    const broken: OpenCounter = {
+      recordOpen: async () => {
+        throw new Error('redis down');
+      },
+      getOpens: async () => 0,
+      getOpensMany: async () => ({}),
+      deleteOpens: async () => {
+        throw new Error('redis down');
+      },
+    };
+    env.openCounter = broken;
+    expect((await call('POST', `/api/letters/${id}/opens`)).status).toBe(200);
+    expect((await call('DELETE', `/api/letters/${id}`, { token: editToken })).status).toBe(200);
+  });
+
+  it('restores Vercel rewrite paths for /opens endpoints', () => {
+    const batch = restorePath(new Request('https://notes.test/api/letters?__route=opens', { method: 'POST' }));
+    expect(new URL(batch.url).pathname).toBe('/api/letters/opens');
+    const single = restorePath(new Request(`https://notes.test/api/letters?__route=${'a'.repeat(22)}/opens`));
+    expect(new URL(single.url).pathname).toBe(`/api/letters/${'a'.repeat(22)}/opens`);
   });
 });

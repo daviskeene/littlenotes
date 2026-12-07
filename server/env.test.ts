@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { devEnv, envFromVariables } from './env.js';
+import { MemoryOpenCounter, UpstashOpenCounter } from './opens.js';
 import { UpstashRateLimiter } from './rate-limit.js';
 import { FileStorage } from './storage.js';
 import { CloudflareTurnstile } from './turnstile.js';
@@ -19,6 +20,7 @@ describe('envFromVariables', () => {
     expect(env.storage).toBeInstanceOf(FileStorage);
     expect(env.tokenSecret.length).toBeGreaterThanOrEqual(32);
     expect(env.rateLimiter).toBeUndefined();
+    expect(env.openCounter).toBeUndefined();
     expect(env.turnstile).toBeUndefined();
   });
 
@@ -31,6 +33,7 @@ describe('envFromVariables', () => {
       TURNSTILE_SECRET_KEY: 'ts-secret',
     });
     expect(env.rateLimiter).toBeInstanceOf(UpstashRateLimiter);
+    expect(env.openCounter).toBeInstanceOf(UpstashOpenCounter);
     expect(env.turnstile).toBeInstanceOf(CloudflareTurnstile);
 
     // Vercel Marketplace's Upstash integration injects KV_REST_API_* names.
@@ -39,11 +42,14 @@ describe('envFromVariables', () => {
       KV_REST_API_TOKEN: 'tok',
     });
     expect(kvEnv.rateLimiter).toBeInstanceOf(UpstashRateLimiter);
+    expect(kvEnv.openCounter).toBeInstanceOf(UpstashOpenCounter);
   });
 });
 
 describe('devEnv', () => {
-  it('always uses the filesystem, even when R2 is configured', () => {
-    expect(devEnv({ ...r2 }).storage).toBeInstanceOf(FileStorage);
+  it('always uses the filesystem and an in-memory open counter, even when R2 is configured', () => {
+    const env = devEnv({ ...r2 });
+    expect(env.storage).toBeInstanceOf(FileStorage);
+    expect(env.openCounter).toBeInstanceOf(MemoryOpenCounter);
   });
 });

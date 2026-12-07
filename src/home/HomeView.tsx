@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { deleteLetter, listLetters, pruneAssets } from '../core/drafts';
 import type { Letter } from '../core/model';
-import { deleteRemoteLetter, RemoteError } from '../core/remote';
+import { deleteRemoteLetter, fetchLetterOpensBatch, RemoteError } from '../core/remote';
 import { copy } from '../copy';
 import { useShell } from '../shell/ShellContext';
 import { useStartNote } from '../shell/startNote';
@@ -13,6 +13,8 @@ import { filterLetters, isUntouched, newestFirst, TEMPLATES } from './notes';
 import {
   cacheLetters,
   cachedLetters,
+  cacheOpens,
+  cachedOpens,
   forgetLetter,
   homeScroll,
   rememberLetter,
@@ -82,6 +84,7 @@ function useCanvasWidth(ref: RefObject<HTMLElement | null>): { available: number
 export default function HomeView() {
   const cached = cachedLetters();
   const [letters, setLetters] = useState<Letter[] | null>(cached ? cached.filter((l) => !isUntouched(l)) : null);
+  const [opens, setOpens] = useState<Record<string, number> | null>(cachedOpens);
   const [fresh, setFresh] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [current, setCurrent] = useState(0);
@@ -154,6 +157,42 @@ export default function HomeView() {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  // Fetch envelope open counts for all sent notes in one batch, and refresh when the tab returns to focus.
+  const sentQuery = JSON.stringify(
+    (letters ?? []).flatMap((letter) =>
+      letter.sent ? [{ remoteId: letter.sent.remoteId, editToken: letter.sent.editToken }] : [],
+    ),
+  );
+  useEffect(() => {
+    const sentLetters = JSON.parse(sentQuery) as { remoteId: string; editToken: string }[];
+    if (sentLetters.length === 0) return;
+    let controller: AbortController | null = null;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      fetchLetterOpensBatch(sentLetters, signal).then(
+        (counts) => {
+          if (signal.aborted) return;
+          cacheOpens(counts);
+          setOpens(counts);
+        },
+        () => {
+          // Keep any previously known counts while offline or when the server is unreachable.
+        },
+      );
+    };
+    load();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') load();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      controller?.abort();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [sentQuery]);
 
   const visible = letters ? filterLetters(letters, filter) : [];
   const { available, compact } = useCanvasWidth(rootRef);
@@ -236,6 +275,7 @@ export default function HomeView() {
             <Gallery
               letters={visible}
               now={now}
+              opens={opens}
               current={current}
               onCurrentChange={setCurrent}
               onDelete={askDelete}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { copy } from '../copy';
 import { isAssetHash, type AssetResolver } from '../core/model';
-import { fetchLetter, fetchRemoteAsset, openLetter, RemoteError, remoteAssetUrl } from '../core/remote';
+import { fetchLetter, fetchRemoteAsset, openLetter, recordLetterOpen, RemoteError, remoteAssetUrl } from '../core/remote';
 import { navigate } from '../core/route';
 import { Button } from '../ui/Button';
 import { unlockAudio } from '../sound/previewAudio';
@@ -185,7 +185,10 @@ export default function ReadView({ remoteId }: ReadViewProps) {
         resolveAsset={resolveAsset}
         open={state.status === 'open'}
         allowSnippetShare={state.status === 'open' && state.visibility === 'link'}
-        onOpen={() => dispatch({ type: 'opened' })}
+        onOpen={() => {
+          if (state.status === 'closed') void recordLetterOpen(remoteId);
+          dispatch({ type: 'opened' });
+        }}
         lock={
           state.status === 'sealed' ? (
             <PasscodeField
