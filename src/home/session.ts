@@ -16,6 +16,17 @@ export function cacheLetters(letters: Letter[]): void {
   lastLetters = letters;
 }
 
+/** Open counts home last fetched, keyed by remoteId, so returning to it paints them while fresh counts load. */
+let lastOpens: Record<string, number> | null = null;
+
+export function cachedOpens(): Record<string, number> | null {
+  return lastOpens;
+}
+
+export function cacheOpens(opens: Record<string, number> | null): void {
+  lastOpens = opens;
+}
+
 /** How far the gallery was scrolled when a note was opened from it. */
 let savedScroll = 0;
 

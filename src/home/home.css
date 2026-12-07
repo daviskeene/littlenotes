@@ -212,6 +212,8 @@
   line-height: 18px;
   letter-spacing: 0;
   color: var(--ui-label-3);
+  --ui-rond: var(--ui-rond-sharp);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
   text-overflow: ellipsis;
 }

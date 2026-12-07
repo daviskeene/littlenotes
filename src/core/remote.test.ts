@@ -21,8 +21,11 @@ const {
   RemoteError,
   createLetter,
   fetchLetter,
+  fetchLetterOpens,
+  fetchLetterOpensBatch,
   fetchRemoteAsset,
   openLetter,
+  recordLetterOpen,
   remoteAssetUrl,
   sendLetter,
   deleteRemoteLetter,
@@ -373,5 +376,55 @@ describe('sendLetter', () => {
       sendLetter({ ...newLetter(), assets: [asset] }, { visibility: 'link' }),
     ).rejects.toMatchObject({ code: 'invalid' });
     expect(calls).toEqual([]);
+  });
+});
+
+describe('open counts', () => {
+  it('records link-letter opens best-effort without throwing on network errors', async () => {
+    respond = () => json(200, { ok: true });
+    await recordLetterOpen('abc');
+    expect(calls[0]).toMatchObject({ url: '/api/letters/abc/opens', method: 'POST' });
+
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('offline');
+    });
+    await expect(recordLetterOpen('abc')).resolves.toBeUndefined();
+  });
+
+  it('fetches single and batched open counts and handles disabled tracking', async () => {
+    respond = () => json(200, { opens: 4 });
+    expect(await fetchLetterOpens('abc', 'tok')).toBe(4);
+    expect(calls[0]).toMatchObject({
+      url: '/api/letters/abc/opens',
+      method: 'GET',
+      headers: { Authorization: 'Bearer tok' },
+    });
+
+    respond = () => json(200, { opens: null });
+    expect(await fetchLetterOpens('abc', 'tok')).toBeNull();
+
+    expect(await fetchLetterOpensBatch([])).toEqual({});
+    expect(calls).toHaveLength(2);
+
+    respond = () => json(200, { opens: { a: 2, b: 0 } });
+    expect(
+      await fetchLetterOpensBatch([
+        { remoteId: 'a', editToken: 't1' },
+        { remoteId: 'b', editToken: 't2' },
+      ]),
+    ).toEqual({ a: 2, b: 0 });
+    expect(calls[2]).toMatchObject({
+      url: '/api/letters/opens',
+      method: 'POST',
+      body: {
+        letters: [
+          { id: 'a', editToken: 't1' },
+          { id: 'b', editToken: 't2' },
+        ],
+      },
+    });
+
+    respond = () => json(200, { opens: null });
+    expect(await fetchLetterOpensBatch([{ remoteId: 'a', editToken: 't1' }])).toBeNull();
   });
 });

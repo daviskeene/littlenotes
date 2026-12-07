@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import type { Icon } from '@phosphor-icons/react/dist/lib/types';
 import { ConfettiIcon } from '@phosphor-icons/react/dist/csr/Confetti';
 import { EnvelopeOpenIcon } from '@phosphor-icons/react/dist/csr/EnvelopeOpen';
+import { EnvelopeSimpleOpenIcon } from '@phosphor-icons/react/dist/csr/EnvelopeSimpleOpen';
 import { FlowerIcon } from '@phosphor-icons/react/dist/csr/Flower';
 import { FlowerTulipIcon } from '@phosphor-icons/react/dist/csr/FlowerTulip';
 import { HeartIcon } from '@phosphor-icons/react/dist/csr/Heart';
@@ -13,7 +14,14 @@ import { copy } from '../copy';
 import { BackupFormatError, getLetter, importBackup, localAssetResolver } from '../core/drafts';
 import { LIMITS, type Letter, type SentRecord, type Visibility } from '../core/model';
 import { generatePassphrase } from '../core/passphrase';
-import { deleteRemoteLetter, letterUrl, RemoteError, sendLetter, type SendProgress } from '../core/remote';
+import {
+  deleteRemoteLetter,
+  fetchLetterOpens,
+  letterUrl,
+  RemoteError,
+  sendLetter,
+  type SendProgress,
+} from '../core/remote';
 import { NoteThumbnail } from '../read/NoteThumbnail';
 import { OPENING_IDS, type OpeningId } from '../read/openingIds';
 import { getTheme } from '../theme/themes';
@@ -88,6 +96,7 @@ function SendSheet({ letter, onClose, onLetterChange, onOpeningChange }: Omit<Se
   const [backupMessage, setBackupMessage] = useState<{ text: string; error: boolean } | null>(null);
   const [copied, setCopied] = useState<CopyTarget | null>(null);
   const [copyError, setCopyError] = useState<CopyTarget | null>(null);
+  const [opens, setOpens] = useState<number | null>(null);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileReset, setTurnstileReset] = useState(0);
 
@@ -142,6 +151,25 @@ function SendSheet({ letter, onClose, onLetterChange, onOpeningChange }: Omit<Se
       window.clearTimeout(copiedTimer.current);
     };
   }, []);
+
+  const sentRemoteId = sent?.remoteId;
+  const sentEditToken = sent?.editToken;
+  useEffect(() => {
+    if (!sentRemoteId || !sentEditToken) {
+      setOpens(null);
+      return;
+    }
+    const controller = new AbortController();
+    fetchLetterOpens(sentRemoteId, sentEditToken, controller.signal).then(
+      (count) => {
+        if (!controller.signal.aborted) setOpens(count);
+      },
+      () => {
+        if (!controller.signal.aborted) setOpens(null);
+      },
+    );
+    return () => controller.abort();
+  }, [sentRemoteId, sentEditToken]);
 
   const empty = isBodyEmpty(letter.body);
   const keepsPasscode = sent?.visibility === 'passcode';
@@ -396,6 +424,12 @@ function SendSheet({ letter, onClose, onLetterChange, onOpeningChange }: Omit<Se
               </Button>
             </div>
             {copyError === 'link' && <p className="hint">{copy.send.copyFailed}</p>}
+            {opens !== null && (
+              <p className="sn-opens">
+                <EnvelopeSimpleOpenIcon aria-hidden="true" />
+                <span>{copy.send.opens(opens)}</span>
+              </p>
+            )}
           </div>
         )}
 
